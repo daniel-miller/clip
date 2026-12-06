@@ -1,0 +1,526 @@
+using System.Text.Json;
+
+using Dapper;
+
+using Npgsql;
+
+namespace Clip.Api.Operators;
+
+// What an operator sees. Unlike a client's view, these are not limited to one client, and
+// they name the client each dispatch belongs to.
+
+public sealed class OperatorDispatch
+{
+    public Guid DispatchId { get; set; }
+
+    public string ClientHandle { get; set; } = string.Empty;
+
+    public string ClientName { get; set; } = string.Empty;
+
+    public string? Label { get; set; }
+
+    public string? Subject { get; set; }
+
+    public string State { get; set; } = string.Empty;
+
+    public string Domain { get; set; } = string.Empty;
+
+    public string? FromName { get; set; }
+
+    public string FromAddress { get; set; } = string.Empty;
+
+    public string? ReplyTo { get; set; }
+
+    public string? Tag { get; set; }
+
+    public DateTime? SendAt { get; set; }
+
+    public int DeliveryCount { get; set; }
+
+    /// <summary>How many deliveries are in each status. A status nobody is in is absent.</summary>
+    public Dictionary<string, int> Deliveries { get; set; } = [];
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime? SealedAt { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    public DateTime? HeldAt { get; set; }
+
+    public string? HeldBy { get; set; }
+
+    public DateTime? CancelledAt { get; set; }
+
+    public string? CancelledBy { get; set; }
+
+    /// <summary>When the message bodies were removed to save space. Null while they are kept.</summary>
+    public DateTime? SweptAt { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string StatusCounts { get; set; } = "{}";
+}
+
+public sealed class OperatorDispatchPage
+{
+    public List<OperatorDispatch> Items { get; set; } = [];
+
+    /// <summary>Pass this as <c>before</c> to read the next page. Null on the last page.</summary>
+    public string? Next { get; set; }
+}
+
+public sealed class OperatorDelivery
+{
+    public Guid DeliveryId { get; set; }
+
+    public long Number { get; set; }
+
+    public string Address { get; set; } = string.Empty;
+
+    public string? Name { get; set; }
+
+    public string Status { get; set; } = string.Empty;
+
+    public int Attempts { get; set; }
+
+    public string? Courier { get; set; }
+
+    public string? CourierMessageId { get; set; }
+
+    public string? Error { get; set; }
+
+    public DateTime? SentAt { get; set; }
+
+    public DateTime? SettledAt { get; set; }
+
+    public DateTime UpdatedAt { get; set; }
+}
+
+public sealed class OperatorDeliveryPage
+{
+    public List<OperatorDelivery> Items { get; set; } = [];
+
+    public long? Next { get; set; }
+}
+
+public sealed class OperatorEvent
+{
+    public string Type { get; set; } = string.Empty;
+
+    public string? Severity { get; set; }
+
+    public string? Recipient { get; set; }
+
+    public string? Reason { get; set; }
+
+    public string? Code { get; set; }
+
+    public DateTime OccurredAt { get; set; }
+
+    public DateTime ReceivedAt { get; set; }
+}
+
+/// <summary>One recipient's message, as it was or will be sent.</summary>
+public sealed class OperatorMessage
+{
+    public Guid DeliveryId { get; set; }
+
+    public Guid DispatchId { get; set; }
+
+    public string Status { get; set; } = string.Empty;
+
+    public string? FromName { get; set; }
+
+    public string FromAddress { get; set; } = string.Empty;
+
+    public string? ReplyTo { get; set; }
+
+    public string? ToName { get; set; }
+
+    public string ToAddress { get; set; } = string.Empty;
+
+    public string[] Cc { get; set; } = [];
+
+    public string[] Bcc { get; set; } = [];
+
+    public string? Subject { get; set; }
+
+    public string? Html { get; set; }
+
+    public string? Text { get; set; }
+
+    /// <summary>
+    /// When the bodies were removed to save space. With this set, <c>Html</c> and <c>Text</c>
+    /// are null because they are gone, not because the message had none.
+    /// </summary>
+    public DateTime? SweptAt { get; set; }
+}
+
+public sealed class OperatorClient
+{
+    public string Handle { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public bool IsEnabled { get; set; }
+
+    public string[] Domains { get; set; } = [];
+
+    /// <summary>Keys that have not been revoked.</summary>
+    public int ActiveKeys { get; set; }
+
+    public DateTime? LastUsedAt { get; set; }
+
+    public int Dispatches { get; set; }
+}
+
+public interface IOperatorReader
+{
+    /// <param name="state">Only dispatches in this state.</param>
+    /// <param name="client">Only this client's, by its handle.</param>
+    /// <param name="search">Text in the label, the subject or the dispatch id.</param>
+    /// <param name="before">The <c>next</c> of the page before.</param>
+    /// <param name="take">How many to return.</param>
+    /// <param name="within">
+    /// The handles of the only clients to look in, for a manager. Null looks in all of them.
+    /// </param>
+    /// <param name="ct">Cancels the read.</param>
+    Task<OperatorDispatchPage> ListDispatchesAsync(
+        string? state, string? client, string? search, string? before, int take,
+        IReadOnlyList<string>? within = null, CancellationToken ct = default);
+
+    /// <summary>The handle of the client a dispatch belongs to, or null when there is none.</summary>
+    Task<string?> ClientOfDispatchAsync(Guid dispatchId, CancellationToken ct = default);
+
+    /// <summary>The handle of the client a delivery belongs to, or null when there is none.</summary>
+    Task<string?> ClientOfDeliveryAsync(Guid deliveryId, CancellationToken ct = default);
+
+    Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default);
+
+    /// <summary>One page of a dispatch's deliveries, or null when there is no such dispatch.</summary>
+    Task<OperatorDeliveryPage?> ListDeliveriesAsync(
+        Guid dispatchId, string? status, string? address, long? after, int take,
+        CancellationToken ct = default);
+
+    /// <summary>What the courier reported about one delivery, newest first.</summary>
+    Task<IReadOnlyList<OperatorEvent>> ListEventsAsync(Guid deliveryId, CancellationToken ct = default);
+
+    /// <param name="within">The handles of the only clients to list. Null lists all.</param>
+    /// <param name="ct">Cancels the read.</param>
+    Task<IReadOnlyList<OperatorClient>> ListClientsAsync(
+        IReadOnlyList<string>? within = null, CancellationToken ct = default);
+
+    /// <summary>The message one delivery carries, or null when there is no such delivery.</summary>
+    Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default);
+}
+
+public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReader
+{
+    private const string DispatchColumns = """
+        select
+            d.dispatch_id              as DispatchId,
+            c.client_handle            as ClientHandle,
+            c.client_name              as ClientName,
+            d.dispatch_label           as Label,
+            d.dispatch_subject         as Subject,
+            d.dispatch_state           as State,
+            d.dispatch_domain          as Domain,
+            d.dispatch_from_name       as FromName,
+            d.dispatch_from_address    as FromAddress,
+            d.dispatch_reply_to        as ReplyTo,
+            d.dispatch_tag             as Tag,
+            d.dispatch_send_at         as SendAt,
+            d.dispatch_delivery_count  as DeliveryCount,
+            d.dispatch_created_at      as CreatedAt,
+            d.dispatch_sealed_at       as SealedAt,
+            d.dispatch_completed_at    as CompletedAt,
+            d.dispatch_held_at         as HeldAt,
+            d.dispatch_held_by         as HeldBy,
+            d.dispatch_cancelled_at    as CancelledAt,
+            d.dispatch_cancelled_by    as CancelledBy,
+            d.dispatch_swept_at        as SweptAt,
+            (
+                select coalesce(jsonb_object_agg(s.delivery_status, s.total), '{}')::text
+                from (
+                    select delivery_status, count(*) as total
+                    from public.delivery
+                    where dispatch_id = d.dispatch_id
+                    group by delivery_status
+                ) s
+            )                          as StatusCounts
+        from public.dispatch d
+        join public.client c on c.client_id = d.client_id
+        """;
+
+    // Newest first, each page starting strictly after the last row of the one before. The
+    // search reads the label, the subject and the dispatch id. A client names each dispatch
+    // with its own id, so a person arriving from the calling app with its id finds the dispatch.
+    private const string ListDispatchesSql = DispatchColumns + """
+
+        where (@state::text is null or d.dispatch_state = @state)
+          and (@client::text is null or c.client_handle = @client)
+          and (@within::text[] is null or c.client_handle = any(@within))
+          and (@search::text is null
+               or d.dispatch_label ilike @search
+               or d.dispatch_subject ilike @search
+               or d.dispatch_id::text ilike @search)
+          and (@beforeAt::timestamptz is null
+               or (d.dispatch_created_at, d.dispatch_id) < (@beforeAt, @beforeId))
+        order by d.dispatch_created_at desc, d.dispatch_id desc
+        limit @take;
+        """;
+
+    private const string FindDispatchSql = DispatchColumns + """
+
+        where d.dispatch_id = @dispatchId;
+        """;
+
+    private const string ListDeliveriesSql = """
+        select
+            delivery_id                  as DeliveryId,
+            delivery_number              as Number,
+            delivery_address             as Address,
+            delivery_name                as Name,
+            delivery_status              as Status,
+            delivery_attempt_count       as Attempts,
+            delivery_courier             as Courier,
+            delivery_courier_message_id  as CourierMessageId,
+            delivery_error               as Error,
+            delivery_sent_at             as SentAt,
+            delivery_settled_at          as SettledAt,
+            delivery_updated_at          as UpdatedAt
+        from public.delivery
+        where dispatch_id = @dispatchId
+          and (@after::bigint is null or delivery_number > @after)
+          and (@status::text is null or delivery_status = @status)
+          and (@address::text is null or delivery_address ilike @address)
+        order by delivery_number
+        limit @take;
+        """;
+
+    private const string ListEventsSql = """
+        select
+            event_type         as Type,
+            event_severity     as Severity,
+            event_recipient    as Recipient,
+            event_reason       as Reason,
+            event_code         as Code,
+            event_occurred_at  as OccurredAt,
+            event_received_at  as ReceivedAt
+        from public.delivery_event
+        where delivery_id = @deliveryId
+        order by event_occurred_at desc, event_received_at desc
+        limit 200;
+        """;
+
+    // A delivery carries its own wording only when it differs from the dispatch's.
+    private const string FindMessageSql = """
+        select
+            v.delivery_id                                   as DeliveryId,
+            d.dispatch_id                                   as DispatchId,
+            v.delivery_status                               as Status,
+            d.dispatch_from_name                            as FromName,
+            d.dispatch_from_address                         as FromAddress,
+            d.dispatch_reply_to                             as ReplyTo,
+            v.delivery_name                                 as ToName,
+            v.delivery_address                              as ToAddress,
+            v.delivery_cc                                   as Cc,
+            v.delivery_bcc                                  as Bcc,
+            coalesce(v.delivery_subject, d.dispatch_subject) as Subject,
+            coalesce(v.delivery_html, d.dispatch_html)       as Html,
+            coalesce(v.delivery_text, d.dispatch_text)       as Text,
+            d.dispatch_swept_at                             as SweptAt
+        from public.delivery v
+        join public.dispatch d on d.dispatch_id = v.dispatch_id
+        where v.delivery_id = @deliveryId;
+        """;
+
+    private const string ListClientsSql = """
+        select
+            c.client_handle      as Handle,
+            c.client_name        as Name,
+            c.client_is_enabled  as IsEnabled,
+            array(
+                select client_domain_name from public.client_domain
+                where client_id = c.client_id
+                order by client_domain_name
+            )                    as Domains,
+            (
+                select count(*)::int from public.client_key
+                where client_id = c.client_id and client_key_revoked_at is null
+            )                    as ActiveKeys,
+            (
+                select max(client_key_last_used_at) from public.client_key
+                where client_id = c.client_id
+            )                    as LastUsedAt,
+            (
+                select count(*)::int from public.dispatch
+                where client_id = c.client_id
+            )                    as Dispatches
+        from public.client c
+        where (@within::text[] is null or c.client_handle = any(@within))
+        order by c.client_handle;
+        """;
+
+    private const string ClientOfDispatchSql = """
+        select c.client_handle
+        from public.dispatch d
+        join public.client c on c.client_id = d.client_id
+        where d.dispatch_id = @dispatchId;
+        """;
+
+    private const string ClientOfDeliverySql = """
+        select c.client_handle
+        from public.delivery v
+        join public.dispatch d on d.dispatch_id = v.dispatch_id
+        join public.client c on c.client_id = d.client_id
+        where v.delivery_id = @deliveryId;
+        """;
+
+    public async Task<OperatorDispatchPage> ListDispatchesAsync(
+        string? state, string? client, string? search, string? before, int take,
+        IReadOnlyList<string>? within = null, CancellationToken ct = default)
+    {
+        var (beforeAt, beforeId) = ReadCursor(before);
+
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        // One more than the page, to know whether another page follows.
+        var rows = (await connection.QueryAsync<OperatorDispatch>(new CommandDefinition(
+            ListDispatchesSql,
+            new
+            {
+                state = Blank(state),
+                client = Blank(client),
+                within = within?.ToArray(),
+                search = Contains(search),
+                beforeAt,
+                beforeId,
+                take = take + 1
+            },
+            cancellationToken: ct))).AsList();
+
+        var page = new OperatorDispatchPage { Items = rows.Take(take).Select(Counted).ToList() };
+
+        if (rows.Count > take)
+        {
+            var last = page.Items[^1];
+            page.Next = $"{last.CreatedAt.ToUniversalTime():O}_{last.DispatchId:N}";
+        }
+
+        return page;
+    }
+
+    public async Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        var row = await connection.QuerySingleOrDefaultAsync<OperatorDispatch>(new CommandDefinition(
+            FindDispatchSql, new { dispatchId }, cancellationToken: ct));
+
+        return row is null ? null : Counted(row);
+    }
+
+    public async Task<OperatorDeliveryPage?> ListDeliveriesAsync(
+        Guid dispatchId, string? status, string? address, long? after, int take,
+        CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        var exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "select exists (select 1 from public.dispatch where dispatch_id = @dispatchId);",
+            new { dispatchId }, cancellationToken: ct));
+
+        if (!exists)
+            return null;
+
+        var rows = (await connection.QueryAsync<OperatorDelivery>(new CommandDefinition(
+            ListDeliveriesSql,
+            new { dispatchId, status = Blank(status), address = Contains(address), after, take = take + 1 },
+            cancellationToken: ct))).AsList();
+
+        var page = new OperatorDeliveryPage { Items = rows.Take(take).ToList() };
+
+        if (rows.Count > take)
+            page.Next = page.Items[^1].Number;
+
+        return page;
+    }
+
+    public async Task<IReadOnlyList<OperatorEvent>> ListEventsAsync(
+        Guid deliveryId, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        return (await connection.QueryAsync<OperatorEvent>(new CommandDefinition(
+            ListEventsSql, new { deliveryId }, cancellationToken: ct))).AsList();
+    }
+
+    public async Task<IReadOnlyList<OperatorClient>> ListClientsAsync(
+        IReadOnlyList<string>? within = null, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        return (await connection.QueryAsync<OperatorClient>(new CommandDefinition(
+            ListClientsSql, new { within = within?.ToArray() }, cancellationToken: ct))).AsList();
+    }
+
+    public async Task<string?> ClientOfDispatchAsync(Guid dispatchId, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            ClientOfDispatchSql, new { dispatchId }, cancellationToken: ct));
+    }
+
+    public async Task<string?> ClientOfDeliveryAsync(Guid deliveryId, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            ClientOfDeliverySql, new { deliveryId }, cancellationToken: ct));
+    }
+
+    public async Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        return await connection.QuerySingleOrDefaultAsync<OperatorMessage>(new CommandDefinition(
+            FindMessageSql, new { deliveryId }, cancellationToken: ct));
+    }
+
+    private static OperatorDispatch Counted(OperatorDispatch row)
+    {
+        row.Deliveries = JsonSerializer.Deserialize<Dictionary<string, int>>(row.StatusCounts) ?? [];
+        return row;
+    }
+
+    private static string? Blank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    // The wildcard characters a person types are matched as themselves.
+    private static string? Contains(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var escaped = value.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+        return $"%{escaped}%";
+    }
+
+    // A cursor that does not read as one starts from the top, which is what a stale link does.
+    private static (DateTime? At, Guid? Id) ReadCursor(string? before)
+    {
+        if (string.IsNullOrWhiteSpace(before))
+            return (null, null);
+
+        var parts = before.Split('_');
+
+        return parts.Length == 2
+            && DateTimeOffset.TryParse(
+                parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at)
+            && Guid.TryParse(parts[1], out var id)
+                ? (at.UtcDateTime, id)
+                : (null, null);
+    }
+}

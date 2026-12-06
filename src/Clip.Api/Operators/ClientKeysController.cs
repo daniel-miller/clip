@@ -1,0 +1,118 @@
+using Clip.Api.Clients;
+using Clip.Api.Internals;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Clip.Api.Operators;
+
+/// <summary>
+/// A client's keys: listing them, issuing one, revoking one. Operators only.
+/// </summary>
+/// <remarks>
+/// A key is what lets a program send mail as a client, so a manager of that client sees none of
+/// this. The secret of a new key is in one response and nowhere else: not stored, not logged,
+/// and not cached by the browser.
+/// </remarks>
+[ApiController]
+[Authorize(Policy = OperatorAuthenticationHandler.Policy)]
+public sealed class ClientKeysController(
+    IClientKeyAdmin keys,
+    ReleaseSettings release,
+    ILogger<ClientKeysController> logger) : ControllerBase
+{
+    private const int MaxLabel = 100;
+
+    /// <summary>A client's keys, live ones first. The secrets are never returned.</summary>
+    [HttpGet("operator/clients/{handle}/keys")]
+    [ProducesResponseType(typeof(IReadOnlyList<ClientKeySummary>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(string handle, CancellationToken cancellationToken)
+    {
+        var list = await keys.ListAsync(handle, cancellationToken);
+
+        return list is null ? NoSuchClient() : Ok(list);
+    }
+
+    /// <summary>
+    /// Issues a key. The answer holds the whole key, once: Clip keeps only a hash of it.
+    /// </summary>
+    [FromTheWebApp]
+    [HttpPost("operator/clients/{handle}/keys")]
+    [ProducesResponseType(typeof(IssuedKeyResponse), StatusCodes.Status201Created)]
+    public async Task<IActionResult> Issue(
+        string handle, [FromBody] IssueKeyRequest request, CancellationToken cancellationToken)
+    {
+        var label = request.Label?.Trim() ?? string.Empty;
+
+        if (label.Length is 0 or > MaxLabel || label.Any(char.IsControl))
+            return Problem(
+                title: "The key needs a label.",
+                detail: $"Say where the key will be used, in at most {MaxLabel} characters.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        var issued = await keys.IssueAsync(handle, label, release.Environment, cancellationToken);
+
+        if (issued is null)
+            return NoSuchClient();
+
+        var (key, summary) = issued.Value;
+
+        logger.LogInformation(
+            "Operator {Operator} issued key {Prefix} for {Client}, labelled {Label}.",
+            Email(), summary.Prefix, handle, label);
+
+        Response.Headers.CacheControl = "no-store";
+
+        return StatusCode(StatusCodes.Status201Created, new IssuedKeyResponse
+        {
+            Key = key.Value,
+            Summary = summary
+        });
+    }
+
+    /// <summary>Revokes a key. Programs using it are refused from their next request.</summary>
+    [FromTheWebApp]
+    [HttpPost("operator/clients/{handle}/keys/{prefix}/revoke")]
+    [ProducesResponseType(typeof(ClientKeySummary), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Revoke(string handle, string prefix, CancellationToken cancellationToken)
+    {
+        var (outcome, summary) = await keys.RevokeAsync(handle, prefix, cancellationToken);
+
+        if (outcome == RevokeOutcome.NotFound)
+            return Problem(
+                title: "No such key",
+                detail: $"The client '{handle}' has no key {prefix}.",
+                statusCode: StatusCodes.Status404NotFound);
+
+        if (outcome == RevokeOutcome.AlreadyRevoked)
+            return Problem(
+                title: "That key is already revoked.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        logger.LogInformation(
+            "Operator {Operator} revoked key {Prefix} of {Client}.", Email(), prefix, handle);
+
+        return Ok(summary);
+    }
+
+    private string Email() =>
+        User.FindFirst(OperatorAuthenticationHandler.EmailClaim)?.Value ?? "unknown";
+
+    private ObjectResult NoSuchClient() => Problem(
+        title: "No such client",
+        statusCode: StatusCodes.Status404NotFound);
+}
+
+public sealed class IssueKeyRequest
+{
+    /// <summary>Where the key will be used, so it can be told apart later.</summary>
+    public string? Label { get; set; }
+}
+
+public sealed class IssuedKeyResponse
+{
+    /// <summary>The whole key. This is the only time it is shown.</summary>
+    public string Key { get; set; } = string.Empty;
+
+    public ClientKeySummary Summary { get; set; } = new();
+}

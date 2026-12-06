@@ -1,0 +1,69 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "config/**"
+      - "db/migrations/**"
+      - "clip.sln"
+      - "global.json"
+      - ".github/workflows/build.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "config/**"
+      - "db/migrations/**"
+      - "clip.sln"
+      - "global.json"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # A throwaway Postgres for MigrationsEndToEndTests, which applies every db/migrations file
+    # to a fresh database. A migration that only fails when it runs fails the build here.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore clip.sln
+
+      - name: Build
+        run: dotnet build clip.sln --configuration Release --no-restore
+
+      - name: Test
+        env:
+          # The migration test creates and drops its own throwaway database on this server.
+          # MIGRATIONS_TEST_REQUIRED turns a missing connection into a failure, so the test
+          # can never silently skip here the way it does on a machine without Postgres.
+          MIGRATIONS_TEST_CONNECTION: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres"
+          MIGRATIONS_TEST_REQUIRED: "1"
+        run: dotnet test clip.sln --configuration Release --no-build

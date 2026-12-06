@@ -1,0 +1,181 @@
+export type Role = "operator" | "manager" | "none";
+
+export interface Session {
+  email: string;
+  /** The company signed in with. Empty for a workstation's own sign-in. */
+  company: string;
+  role: Role;
+  /** The handles of the clients a manager sees. Empty for anyone else. */
+  clients: string[];
+  /** Whether the person sees every client and how the deployment is set up. */
+  isOperator: boolean;
+  environment: string;
+}
+
+/** A company a person can sign in with. */
+export interface SignInCompany {
+  handle: string;
+  name: string;
+}
+
+export type DispatchState = "open" | "ready" | "held" | "completed" | "cancelled";
+
+export const dispatchStates: DispatchState[] = ["open", "ready", "held", "completed", "cancelled"];
+
+export type DeliveryStatus =
+  "pending" | "sending" | "queued" | "delivered" | "failed" | "rejected" | "cancelled" | "shredded";
+
+// In the order a delivery moves through them, which is the order counts are shown in.
+export const deliveryStatuses: DeliveryStatus[] = [
+  "pending",
+  "sending",
+  "queued",
+  "delivered",
+  "failed",
+  "rejected",
+  "cancelled",
+  "shredded",
+];
+
+export interface Dispatch {
+  dispatchId: string;
+  clientHandle: string;
+  clientName: string;
+  label: string | null;
+  subject: string | null;
+  state: DispatchState;
+  domain: string;
+  fromName: string | null;
+  fromAddress: string;
+  replyTo: string | null;
+  tag: string | null;
+  sendAt: string | null;
+  deliveryCount: number;
+  deliveries: Partial<Record<DeliveryStatus, number>>;
+  createdAt: string;
+  sealedAt: string | null;
+  completedAt: string | null;
+  heldAt: string | null;
+  heldBy: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  sweptAt: string | null;
+}
+
+export interface DispatchPage {
+  items: Dispatch[];
+  next: string | null;
+}
+
+export interface Delivery {
+  deliveryId: string;
+  number: number;
+  address: string;
+  name: string | null;
+  status: DeliveryStatus;
+  attempts: number;
+  courier: string | null;
+  courierMessageId: string | null;
+  error: string | null;
+  sentAt: string | null;
+  settledAt: string | null;
+  updatedAt: string;
+}
+
+export interface DeliveryPage {
+  items: Delivery[];
+  next: number | null;
+}
+
+export interface RetryResult {
+  /** How many deliveries went back in the queue. */
+  retried: number;
+  dispatch: Dispatch;
+}
+
+export interface CourierEvent {
+  type: string;
+  severity: string | null;
+  recipient: string | null;
+  reason: string | null;
+  code: string | null;
+  occurredAt: string;
+  receivedAt: string;
+}
+
+export interface Message {
+  deliveryId: string;
+  dispatchId: string;
+  status: DeliveryStatus;
+  fromName: string | null;
+  fromAddress: string;
+  replyTo: string | null;
+  toName: string | null;
+  toAddress: string;
+  cc: string[];
+  bcc: string[];
+  subject: string | null;
+  html: string | null;
+  text: string | null;
+  sweptAt: string | null;
+}
+
+export interface Client {
+  handle: string;
+  name: string;
+  isEnabled: boolean;
+  domains: string[];
+  activeKeys: number;
+  lastUsedAt: string | null;
+  dispatches: number;
+}
+
+/** One of a client's keys. The secret is never sent after the key is issued. */
+export interface ClientKey {
+  prefix: string;
+  label: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+/** A key just issued: the whole value, shown once. */
+export interface IssuedKey {
+  key: string;
+  summary: ClientKey;
+}
+
+export interface Couriers {
+  environment: string;
+  active: string;
+  mailgunDomains: string[];
+  receivesEvents: boolean;
+  allowedRecipients: string[];
+  workerEnabled: boolean;
+  retainDays: number;
+}
+
+export interface ShreddedMessage {
+  name: string;
+  writtenAt: string;
+  bytes: number;
+  deliveryId: string | null;
+  domain: string | null;
+  from: string | null;
+  to: string | null;
+  cc: string[];
+  bcc: string[];
+  subject: string | null;
+  tag: string | null;
+}
+
+export interface ShreddedList {
+  isWriting: boolean;
+  keep: number;
+  items: ShreddedMessage[];
+}
+
+export interface ShreddedFile {
+  name: string;
+  html: string;
+}

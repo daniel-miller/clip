@@ -1,0 +1,36 @@
+{
+  "_comment": [
+    "Shape of the config create-db-backup.ps1 reads for the off-host copy. The real file",
+    "lives outside the repo and never in source control.",
+    "",
+    "WHERE IT GOES. On the server, beside the script that reads it:",
+    "  C:/srv/opt/<owner>/live/scripts/clip/db-backup.json",
+    "which is the same folder age.exe and rclone.exe resolve from. A deploy refreshes the",
+    "scripts in that folder and leaves this file alone. The scheduled task runs as SYSTEM,",
+    "so SYSTEM and Administrators is the whole access list: this file holds a token that",
+    "can write to the bucket.",
+    "",
+    "THE HOST CANNOT DECRYPT. It holds the age RECIPIENT, which is a public key and not a",
+    "secret. The private key stays on the workstation and in the password manager, and is",
+    "never stored in R2 beside what it decrypts."
+  ],
+
+  "destination": {
+    "_remote": "An rclone remote spec: ':s3:<bucket>' in production. A plain folder path also works, which is how the round trip is tested without touching Cloudflare.",
+    "remote": ":s3:clip-db-backups",
+
+    "_prefix": "Leave empty. The script adds daily/ itself, and the bucket's lifecycle rule is written against that name.",
+    "prefix": ""
+  },
+
+  "r2": {
+    "endpoint": "https://<account id>.r2.cloudflarestorage.com",
+    "accessKeyId": "",
+    "secretAccessKey": ""
+  },
+
+  "age": {
+    "_recipient": "One public key, or an array of them. Any one of the matching private keys decrypts.",
+    "recipient": "age1..."
+  }
+}

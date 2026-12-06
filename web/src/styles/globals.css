@@ -1,0 +1,6 @@
+@import "tailwindcss";
+/* Tokens and base rules come from the Loom registry (@loom/tokens); reinstall base.css
+   through the shadcn CLI rather than editing it by hand. palettes/clip.css is Clip's own
+   palette, which the registry does not carry. Clip's own rules go below the imports. */
+@import "./loom/base.css";
+@import "./loom/palettes/clip.css";
