@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 
 using Clip.Api.Clients;
+using Clip.Api.Mail;
 
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,32 @@ public sealed class ClientKeyAuthenticationTests : IClassFixture<ClipApiFactory>
         Assert.Equal(TestClients.Prefix, me.KeyPrefix);
         Assert.Equal(["globexmail.example", "mg.globex.example"], me.Domains);
         Assert.Equal(1, store.Touches);
+    }
+
+    [Theory]
+    [InlineData("shredder", "", "nobody")]
+    [InlineData("shredder", "@example.org", "nobody")]
+    [InlineData("mailgun", "@example.org", "allowed")]
+    [InlineData("mailgun", "", "everyone")]
+    public async Task A_client_is_told_who_its_mail_really_reaches(
+        string courier, string allowed, string reaches)
+    {
+        var couriers = new CourierSettings
+        {
+            Active = courier,
+            AllowedRecipients = allowed.Length == 0 ? [] : [allowed]
+        };
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "me");
+        request.Headers.Authorization = TestClients.Bearer();
+        var response = await ClientFor(new FakeClientKeyStore(TestClients.Mailer()), couriers).SendAsync(request);
+
+        var me = (await response.Content.ReadFromJsonAsync<MeResponse>())!;
+        Assert.Equal(courier, me.Courier);
+        Assert.Equal(reaches, me.MailReaches);
+
+        // Whether there is a list is the answer; what is on it stays with the operators.
+        Assert.DoesNotContain("example.org", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -120,10 +147,14 @@ public sealed class ClientKeyAuthenticationTests : IClassFixture<ClipApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private HttpClient ClientFor(IClientKeyStore store) =>
+    private HttpClient ClientFor(IClientKeyStore store, CourierSettings? couriers = null) =>
         _factory
-            .WithWebHostBuilder(builder => builder.ConfigureTestServices(
-                services => services.AddSingleton(store)))
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(store);
+                if (couriers is not null)
+                    services.AddSingleton(couriers);
+            }))
             .CreateClient();
 
     private Task<HttpResponseMessage> Send(IClientKeyStore store, string? key)

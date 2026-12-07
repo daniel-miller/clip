@@ -27,6 +27,12 @@ public sealed class CourierSettings
     public string ActiveName() =>
         string.IsNullOrWhiteSpace(Active) ? Couriers.Shredder : Active.Trim().ToLowerInvariant();
 
+    /// <summary>Who mail handed to this deployment really reaches. One of <see cref="MailReach"/>.</summary>
+    public string Reach() =>
+        ActiveName() == Couriers.Shredder ? MailReach.Nobody
+        : new RecipientAllowList(AllowedRecipients).IsOpen ? MailReach.Everyone
+        : MailReach.Allowed;
+
     public IReadOnlyList<string> Problems()
     {
         var problems = new List<string>();
@@ -48,6 +54,19 @@ public sealed class CourierSettings
 
         return problems;
     }
+}
+
+/// <summary>Who mail handed to a deployment really reaches.</summary>
+public static class MailReach
+{
+    /// <summary>The shredder carries it, so nothing leaves.</summary>
+    public const string Nobody = "nobody";
+
+    /// <summary>Only the deployment's allowed recipients. Mail to anyone else is shredded.</summary>
+    public const string Allowed = "allowed";
+
+    /// <summary>Everyone it is addressed to.</summary>
+    public const string Everyone = "everyone";
 }
 
 public sealed class ShredderSettings

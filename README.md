@@ -74,6 +74,9 @@ so a lost key is replaced, not recovered. A client can hold several live keys, w
 is rotated: issue the new key, move the caller over, then revoke the old one by its prefix.
 
 `GET /me` with a key answers with the client it belongs to and the domains it may send from.
+It also says which courier carries this deployment's mail, and who that mail really reaches:
+`nobody` (the shredder), `allowed` (only the deployment's allowed recipients) or `everyone`.
+A client that must not email real people from a test environment can check it first.
 
 ## Operators and managers
 
