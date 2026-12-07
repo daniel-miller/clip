@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpMenu } from "@/components/HelpMenu";
+import { UserMenu } from "@/components/UserMenu";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageError, PageLoading } from "@/components/PageState";
 import { NotFoundPage } from "@/routes/NotFoundPage";
@@ -85,32 +85,6 @@ function Navigation({ isOperator }: { isOperator: boolean }) {
         <span className="text-muted-foreground font-mono text-xs">v{__APP_VERSION__}</span>
       </SidebarFooter>
     </>
-  );
-}
-
-function ThemeToggle() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
-
-  function toggle() {
-    const next = !dark;
-    document.documentElement.classList.toggle("dark", next);
-    try {
-      localStorage.setItem("clip.theme", next ? "dark" : "light");
-    } catch {
-      /* the choice lasts for this visit only */
-    }
-    setDark(next);
-  }
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={toggle}
-      aria-label={dark ? "Use the light theme" : "Use the dark theme"}
-    >
-      <i className={`fa-sharp fa-regular ${dark ? "fa-sun" : "fa-moon"}`} aria-hidden="true" />
-    </Button>
   );
 }
 
@@ -219,7 +193,7 @@ export function Shell() {
 
   if (!session.data || session.data.role === "none") return <Gate session={session.data} />;
 
-  const { email, environment, isOperator } = session.data;
+  const { environment, isOperator } = session.data;
 
   return (
     <AppShell>
@@ -237,13 +211,10 @@ export function Shell() {
           <SidebarTrigger />
           {/* Anything but live is named, so nobody mistakes a test environment for the real one. */}
           {environment.toLowerCase() !== "live" && <Badge variant="warning">{environment}</Badge>}
-          <span className="flex-1" />
-          <span className="text-muted-foreground hidden text-sm sm:inline">{email}</span>
-          <ThemeToggle />
-          <Button variant="ghost" size="sm" onClick={signOut}>
-            Sign out
-          </Button>
-          <HelpMenu isOperator={isOperator} />
+          <div className="ml-auto flex items-center gap-1">
+            <UserMenu session={session.data} onSignOut={signOut} />
+            <HelpMenu isOperator={isOperator} />
+          </div>
         </Topbar>
         <ShellMain>
           <Outlet />
