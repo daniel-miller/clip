@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
-import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   Sheet,
@@ -10,19 +8,30 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { MessageFrame } from "@/components/MessageFrame";
-import { EmptyState, PageError, PageLoading } from "@/components/PageState";
+import { PageError, PageLoading } from "@/components/PageState";
+import {
+  GridBody,
+  GridHeader,
+  GridRow,
+  GridScroller,
+  Pager,
+  SearchCard,
+  SearchContainer,
+  SearchEmpty,
+  type GridColumn,
+} from "@/components/SearchPage";
 import { api } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/controls";
 import { formatAbsolute } from "@/lib/dates";
 import type { ShreddedFile, ShreddedList, ShreddedMessage } from "@/lib/types";
+
+const COLUMNS: GridColumn[] = [
+  { key: "subject", label: "Subject" },
+  { key: "to", label: "To", width: "26%" },
+  { key: "from", label: "From", width: "22%" },
+  { key: "shredded", label: "Shredded", width: "170px" },
+];
 
 function ShreddedSheet({
   message,
@@ -68,82 +77,99 @@ function ShreddedSheet({
 
 export function ShreddedPage() {
   const [open, setOpen] = useState<ShreddedMessage | null>(null);
+  const [page, setPage] = useState(1);
 
+  // The shredder keeps only its newest few hundred, so they come in one read and are paged here.
   const shredded = useQuery({
     queryKey: ["shredded"],
-    queryFn: () => api<ShreddedList>("/operator/shredded?take=200"),
+    queryFn: () => api<ShreddedList>("/operator/shredded?take=500"),
   });
 
+  const items = shredded.data?.items ?? [];
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // A refetch can leave fewer than the page being read; the last page there is stands in for it.
+  const current = Math.min(page, totalPages);
+  const start = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
+  const end = Math.min(current * PAGE_SIZE, total);
+
   return (
-    <PageContainer width="wide">
+    <SearchContainer>
       <PageHeader
         title="Shredded mail"
-        subtitle="Messages the shredder accepted and did not send, newest first"
+        subtitle={
+          <span className="block min-h-[18px]">
+            {shredded.data &&
+              `${total.toLocaleString()} ${total === 1 ? "message" : "messages"} accepted and not sent, newest first`}
+          </span>
+        }
+        restricted={["Operator access only."]}
       />
 
-      {shredded.isPending ? (
-        <PageLoading />
-      ) : shredded.isError ? (
-        <PageError error={shredded.error} />
-      ) : (
-        <>
-          <p className="text-muted-foreground text-sm">
-            {shredded.data.isWriting
-              ? `The shredder keeps its newest ${shredded.data.keep} messages and removes the rest.`
-              : "The shredder has no folder to write to here, so it only logs what it shreds."}
-          </p>
-          <Card>
-            <CardContent className="p-0">
-              {shredded.data.items.length === 0 ? (
-                <EmptyState icon="fa-sharp fa-regular fa-scissors">
-                  Nothing has been shredded
-                </EmptyState>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Subject</TableHead>
-                      <TableHead>To</TableHead>
-                      <TableHead>From</TableHead>
-                      <TableHead>Shredded</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {shredded.data.items.map((message) => (
-                      <TableRow key={message.name}>
-                        <TableCell className="max-w-sm">
-                          <button
-                            type="button"
-                            className="text-link text-left font-medium hover:underline"
-                            onClick={() => setOpen(message)}
-                          >
-                            {message.subject ?? message.name}
-                          </button>
-                        </TableCell>
-                        <TableCell>
-                          {message.to}
-                          {message.cc.length + message.bcc.length > 0 && (
-                            <span className="text-muted-foreground text-xs">
-                              {" "}
-                              and {message.cc.length + message.bcc.length} copied
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-sm">{message.from}</TableCell>
-                        <TableCell className="font-mono text-xs whitespace-nowrap">
-                          {formatAbsolute(message.writtenAt)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </>
+      <SearchCard>
+        {shredded.isPending ? (
+          <div className="p-4">
+            <PageLoading />
+          </div>
+        ) : shredded.isError ? (
+          <div className="p-4">
+            <PageError error={shredded.error} />
+          </div>
+        ) : total === 0 ? (
+          <SearchEmpty message="Nothing has been shredded" />
+        ) : (
+          <GridScroller minWidth={900}>
+            <GridHeader columns={COLUMNS} />
+            <GridBody>
+              {items.slice(start - 1, end).map((message) => (
+                <GridRow key={message.name}>
+                  <button
+                    type="button"
+                    className="text-link block max-w-full truncate text-left font-medium hover:underline"
+                    onClick={() => setOpen(message)}
+                  >
+                    {message.subject ?? message.name}
+                  </button>
+                  <div className="truncate">
+                    {message.to}
+                    {message.cc.length + message.bcc.length > 0 && (
+                      <span className="text-muted-foreground text-xs">
+                        {" "}
+                        and {message.cc.length + message.bcc.length} copied
+                      </span>
+                    )}
+                  </div>
+                  <div className="truncate">{message.from}</div>
+                  <span className="font-mono text-xs whitespace-nowrap">
+                    {formatAbsolute(message.writtenAt)}
+                  </span>
+                </GridRow>
+              ))}
+            </GridBody>
+          </GridScroller>
+        )}
+
+        {total > 0 && (
+          <Pager
+            page={current}
+            totalPages={totalPages}
+            start={start}
+            end={end}
+            isFetching={shredded.isFetching}
+            onPage={setPage}
+          />
+        )}
+      </SearchCard>
+
+      {shredded.data && (
+        <p className="text-muted-foreground text-sm">
+          {shredded.data.isWriting
+            ? `The shredder keeps its newest ${shredded.data.keep} messages and removes the rest.`
+            : "The shredder has no folder to write to here, so it only logs what it shreds."}
+        </p>
       )}
 
       <ShreddedSheet message={open} onClose={() => setOpen(null)} />
-    </PageContainer>
+    </SearchContainer>
   );
 }

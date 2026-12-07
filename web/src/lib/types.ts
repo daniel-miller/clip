@@ -64,7 +64,10 @@ export interface Dispatch {
 
 export interface DispatchPage {
   items: Dispatch[];
-  next: string | null;
+  /** How many dispatches match, across every page. */
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface Delivery {

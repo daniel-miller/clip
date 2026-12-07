@@ -1,41 +1,62 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { PageContainer } from "@/components/ui/page-container";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageError, PageLoading } from "@/components/PageState";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { FilterSelect, SearchInput } from "@/components/Filters";
-import { EmptyState, PageError, PageLoading } from "@/components/PageState";
-import { useSession } from "@/hooks/useSession";
+  FilterChips,
+  GridBody,
+  GridHeader,
+  GridRow,
+  GridScroller,
+  Pager,
+  SearchCard,
+  SearchContainer,
+  SearchEmpty,
+  SearchInput,
+  SearchToolbar,
+  SelectControl,
+  type FilterChip,
+  type GridColumn,
+} from "@/components/SearchPage";
 import { StateBadge, StatusCounts } from "@/components/StatusBadge";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useSession } from "@/hooks/useSession";
 import { api, withQuery } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/controls";
 import { formatAbsolute } from "@/lib/dates";
 import { count, stateText } from "@/lib/status";
-import { dispatchStates, type Client, type DispatchPage } from "@/lib/types";
+import { dispatchStates, type Client, type DispatchPage, type DispatchState } from "@/lib/types";
+
+const COLUMNS: GridColumn[] = [
+  { key: "dispatch", label: "Dispatch" },
+  { key: "client", label: "Client", width: "180px" },
+  { key: "state", label: "State", width: "130px" },
+  { key: "sendAt", label: "Send time", width: "170px" },
+  { key: "recipients", label: "Recipients", align: "end", width: "130px" },
+  { key: "deliveries", label: "Deliveries", width: "260px" },
+];
 
 export function DispatchesPage() {
   const [params, setParams] = useSearchParams();
   const state = params.get("state") ?? "";
   const client = params.get("client") ?? "";
   const search = params.get("search") ?? "";
+  const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
 
   // The filters live in the address, so a filtered list can be bookmarked and sent to someone.
-  const set = useCallback(
-    (name: string, value: string) =>
+  // Any change to what is asked for goes back to the first page: page 7 of the old result has
+  // nothing to do with page 7 of the new one.
+  const update = useCallback(
+    (changes: Record<string, string>) =>
       setParams(
         (current) => {
           const next = new URLSearchParams(current);
-          if (value) next.set(name, value);
-          else next.delete(name);
+          for (const [name, value] of Object.entries(changes)) {
+            if (value) next.set(name, value);
+            else next.delete(name);
+          }
+          if (!("page" in changes)) next.delete("page");
           return next;
         },
         { replace: true },
@@ -43,7 +64,8 @@ export function DispatchesPage() {
     [setParams],
   );
 
-  const setSearch = useCallback((value: string) => set("search", value), [set]);
+  const settled = useDebouncedValue(search.trim(), 300);
+  const filtering = Boolean(state || client || settled);
 
   const clients = useQuery({
     queryKey: ["clients"],
@@ -54,127 +76,179 @@ export function DispatchesPage() {
   const isOperator = useSession().data?.isOperator ?? false;
   const choosesClient = isOperator || (clients.data?.length ?? 0) > 1;
 
-  const dispatches = useInfiniteQuery({
-    queryKey: ["dispatches", state, client, search],
-    queryFn: ({ pageParam }) =>
+  const dispatches = useQuery({
+    queryKey: ["dispatches", state, client, settled, page],
+    queryFn: () =>
       api<DispatchPage>(
-        withQuery("/operator/dispatches", { state, client, search, before: pageParam, take: 50 }),
+        withQuery("/operator/dispatches", {
+          state,
+          client,
+          search: settled,
+          page,
+          pageSize: PAGE_SIZE,
+        }),
       ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.next ?? undefined,
+    // The rows being replaced stay up while the next page loads, so the grid does not collapse
+    // to a skeleton between pages.
+    placeholderData: keepPreviousData,
   });
 
-  const rows = dispatches.data?.pages.flatMap((page) => page.items) ?? [];
-  const filtered = Boolean(state || client || search);
+  // The "of N" in "12 of 1,234 match these filters". The filtered read counts only what matches,
+  // so the total behind it takes its own request; one row is asked for, the count is the point.
+  const baseline = useQuery({
+    queryKey: ["dispatches", "baseline-total"],
+    queryFn: () => api<DispatchPage>("/operator/dispatches?pageSize=1"),
+    enabled: filtering,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const total = dispatches.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const end = Math.min(page * PAGE_SIZE, total);
+
+  const toPage = useCallback(
+    (next: number) => update({ page: next === 1 ? "" : String(next) }),
+    [update],
+  );
+
+  // A link to page 9 of a list that has since shrunk to 3 lands on the last page, not on nothing.
+  useEffect(() => {
+    if (dispatches.data && !dispatches.isPlaceholderData && page > totalPages) toPage(totalPages);
+  }, [dispatches.data, dispatches.isPlaceholderData, page, totalPages, toPage]);
+
+  const clientName = clients.data?.find((c) => c.handle === client)?.name ?? client;
+
+  const chips = [
+    state && {
+      key: "state",
+      label: stateText[state as DispatchState]?.label ?? state,
+      clear: () => update({ state: "" }),
+    },
+    client && { key: "client", label: clientName, clear: () => update({ client: "" }) },
+  ].filter(Boolean) as FilterChip[];
+
+  const clearAll = () => update({ state: "", client: "", search: "" });
 
   return (
-    <PageContainer width="wide">
+    <SearchContainer>
       <PageHeader
         title="Dispatches"
+        // The height is reserved because the line changes the moment a filter is set, and a header
+        // that jumps as you filter is a header you stop trusting to stay still.
         subtitle={
-          isOperator
-            ? "Every message Clip was handed, from every client, newest first"
-            : "Every message Clip was handed by the clients you manage, newest first"
+          <span className="block min-h-[18px]">
+            {dispatches.data &&
+              (filtering
+                ? baseline.data
+                  ? `${total.toLocaleString()} of ${baseline.data.total.toLocaleString()} match these filters`
+                  : `${total.toLocaleString()} match these filters`
+                : `${total.toLocaleString()} ${total === 1 ? "dispatch" : "dispatches"}, newest first`)}
+          </span>
         }
+        restricted={[
+          "An operator sees every client's dispatches.",
+          "A manager sees only the dispatches of the clients they manage, and the counts on this page are of those alone.",
+        ]}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
-          label="Search dispatches"
-          placeholder="Label, subject or dispatch id"
-          value={search}
-          onChange={setSearch}
-        />
-        <FilterSelect
-          label="State"
-          all="Any state"
-          value={state}
-          onChange={(value) => set("state", value)}
-          options={dispatchStates.map((value) => ({ value, label: stateText[value].label }))}
-        />
-        {choosesClient && (
-          <FilterSelect
-            label="Client"
-            all="Any client"
-            value={client}
-            onChange={(value) => set("client", value)}
-            options={(clients.data ?? []).map((c) => ({ value: c.handle, label: c.name }))}
+      <SearchCard>
+        <SearchToolbar>
+          <SearchInput
+            value={search}
+            onChange={(value) => update({ search: value })}
+            placeholder="Search by label, subject or dispatch id"
+          />
+
+          <SelectControl
+            label="State"
+            value={state}
+            onChange={(value) => update({ state: value })}
+            className="min-w-[170px]"
+          >
+            <option value="">State: any</option>
+            {dispatchStates.map((value) => (
+              <option key={value} value={value}>
+                {stateText[value].label}
+              </option>
+            ))}
+          </SelectControl>
+
+          {choosesClient && (
+            <SelectControl
+              label="Client"
+              value={client}
+              onChange={(value) => update({ client: value })}
+              className="max-w-[240px] min-w-[170px]"
+            >
+              <option value="">Client: all</option>
+              {(clients.data ?? []).map((c) => (
+                <option key={c.handle} value={c.handle}>
+                  {c.name}
+                </option>
+              ))}
+            </SelectControl>
+          )}
+        </SearchToolbar>
+
+        <FilterChips chips={chips} onClearAll={clearAll} />
+
+        {dispatches.isPending ? (
+          <div className="p-4">
+            <PageLoading />
+          </div>
+        ) : dispatches.isError ? (
+          <div className="p-4">
+            <PageError error={dispatches.error} />
+          </div>
+        ) : total === 0 ? (
+          <SearchEmpty
+            message={
+              filtering ? "No dispatch matches these filters" : "No dispatch has been submitted yet"
+            }
+            onClearAll={filtering ? clearAll : undefined}
+          />
+        ) : (
+          <GridScroller minWidth={1040}>
+            <GridHeader columns={COLUMNS} />
+            <GridBody>
+              {dispatches.data.items.map((dispatch) => (
+                <GridRow key={dispatch.dispatchId}>
+                  <div className="min-w-0">
+                    <Link
+                      to={`/dispatches/${dispatch.dispatchId}`}
+                      className="text-link block truncate font-medium hover:underline"
+                    >
+                      {dispatch.label ?? dispatch.subject ?? dispatch.dispatchId}
+                    </Link>
+                    <div className="text-muted-foreground truncate font-mono text-xs">
+                      {dispatch.dispatchId}
+                    </div>
+                  </div>
+                  <div className="truncate">{dispatch.clientName}</div>
+                  <StateBadge state={dispatch.state} />
+                  <span className="font-mono text-xs whitespace-nowrap">
+                    {formatAbsolute(dispatch.sendAt ?? dispatch.createdAt)}
+                  </span>
+                  <div className="text-right font-mono">{count(dispatch.deliveryCount)}</div>
+                  <StatusCounts counts={dispatch.deliveries} />
+                </GridRow>
+              ))}
+            </GridBody>
+          </GridScroller>
+        )}
+
+        {total > 0 && (
+          <Pager
+            page={page}
+            totalPages={totalPages}
+            start={start}
+            end={end}
+            isFetching={dispatches.isFetching}
+            onPage={toPage}
           />
         )}
-      </div>
-
-      <Card>
-        <CardContent className="p-0">
-          {dispatches.isPending ? (
-            <div className="p-4">
-              <PageLoading />
-            </div>
-          ) : dispatches.isError ? (
-            <div className="p-4">
-              <PageError error={dispatches.error} />
-            </div>
-          ) : rows.length === 0 ? (
-            <EmptyState icon="fa-sharp fa-regular fa-paper-plane">
-              {filtered
-                ? "No dispatch matches these filters"
-                : "No dispatch has been submitted yet"}
-            </EmptyState>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Dispatch</TableHead>
-                  <TableHead>Client</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Send time</TableHead>
-                  <TableHead className="text-right">Recipients</TableHead>
-                  <TableHead>Deliveries</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((dispatch) => (
-                  <TableRow key={dispatch.dispatchId}>
-                    <TableCell className="max-w-xs">
-                      <Link
-                        to={`/dispatches/${dispatch.dispatchId}`}
-                        className="text-link font-medium hover:underline"
-                      >
-                        {dispatch.label ?? dispatch.subject ?? dispatch.dispatchId}
-                      </Link>
-                      <div className="text-muted-foreground truncate font-mono text-xs">
-                        {dispatch.dispatchId}
-                      </div>
-                    </TableCell>
-                    <TableCell>{dispatch.clientName}</TableCell>
-                    <TableCell>
-                      <StateBadge state={dispatch.state} />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs whitespace-nowrap">
-                      {formatAbsolute(dispatch.sendAt ?? dispatch.createdAt)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono">
-                      {count(dispatch.deliveryCount)}
-                    </TableCell>
-                    <TableCell>
-                      <StatusCounts counts={dispatch.deliveries} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      {dispatches.hasNextPage && (
-        <Button
-          variant="outline"
-          onClick={() => dispatches.fetchNextPage()}
-          disabled={dispatches.isFetchingNextPage}
-        >
-          {dispatches.isFetchingNextPage ? "Loading" : "Show older dispatches"}
-        </Button>
-      )}
-    </PageContainer>
+      </SearchCard>
+    </SearchContainer>
   );
 }
