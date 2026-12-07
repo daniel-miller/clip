@@ -1,14 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
-import { Fact, PageError, PageLoading } from "@/components/PageState";
+import { GroupCard } from "@/components/GroupCard";
+import { PageError, PageLoading } from "@/components/PageState";
 import { api } from "@/lib/api";
 import type { Couriers } from "@/lib/types";
 
 function OnOff({ on, yes, no }: { on: boolean; yes: string; no: string }) {
   return <Badge variant={on ? "success" : "warning"}>{on ? yes : no}</Badge>;
+}
+
+/** Machine values one to a line, or a quiet word when there are none. */
+function Listed({ values, none }: { values: string[]; none: string }) {
+  if (values.length === 0) return <span className="text-muted-foreground font-normal">{none}</span>;
+
+  return values.map((value) => (
+    <span key={value} className="block font-mono">
+      {value}
+    </span>
+  ));
 }
 
 export function CouriersPage() {
@@ -33,6 +44,7 @@ export function CouriersPage() {
 
   const c = couriers.data;
   const sends = c.active === "mailgun";
+  const limited = c.allowedRecipients.length > 0;
 
   return (
     <PageContainer>
@@ -41,76 +53,60 @@ export function CouriersPage() {
         subtitle={`How the ${c.environment} environment sends mail. Changing any of this means editing its configuration and restarting.`}
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            Active courier
-            <Badge variant={sends ? "default" : "secondary"}>{c.active}</Badge>
-          </CardTitle>
-          <CardDescription>
-            {sends
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <GroupCard
+          title="Active courier"
+          fields={[
+            {
+              label: "Courier",
+              value: <Badge variant={sends ? "default" : "secondary"}>{c.active}</Badge>,
+            },
+            {
+              label: "Worker",
+              value: <OnOff on={c.workerEnabled} yes="Running" no="Switched off" />,
+            },
+            {
+              label: "Bodies kept for",
+              value: c.retainDays > 0 ? `${c.retainDays} days after a dispatch finishes` : "Ever",
+            },
+          ]}
+          note={
+            sends
               ? "Mail is handed to Mailgun."
-              : "Every message is accepted and none is sent. Each is kept as a file to look at."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Fact label="Worker">
-              <OnOff on={c.workerEnabled} yes="Running" no="Switched off" />
-            </Fact>
-            <Fact label="Bodies kept for">
-              {c.retainDays > 0 ? `${c.retainDays} days after a dispatch finishes` : "Ever"}
-            </Fact>
-          </dl>
-        </CardContent>
-      </Card>
+              : "Every message is accepted and none is sent. Each is kept as a file to look at."
+          }
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Mailgun</CardTitle>
-          <CardDescription>The sending domains this environment holds a key for</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Fact label="Domains">
-              {c.mailgunDomains.length === 0 ? (
-                "None"
-              ) : (
-                <span className="font-mono text-xs">
-                  {c.mailgunDomains.map((domain) => (
-                    <span key={domain} className="block">
-                      {domain}
-                    </span>
-                  ))}
-                </span>
-              )}
-            </Fact>
-            <Fact label="Delivery events">
-              <OnOff on={c.receivesEvents} yes="Accepted" no="Refused, no signing key" />
-            </Fact>
-          </dl>
-        </CardContent>
-      </Card>
+        <GroupCard
+          title="Mailgun"
+          fields={[
+            {
+              label: "Sending domains",
+              value: <Listed values={c.mailgunDomains} none="none" />,
+            },
+            {
+              label: "Delivery events",
+              value: <OnOff on={c.receivesEvents} yes="Accepted" no="Refused, no signing key" />,
+            },
+          ]}
+          note="A domain is listed when this environment holds a key for it."
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Allowed recipients</CardTitle>
-          <CardDescription>
-            {c.allowedRecipients.length === 0
-              ? "No list is set, so mail reaches everyone it is addressed to."
-              : "Mail really reaches only these addresses and domains. Mail to anyone else is shredded."}
-          </CardDescription>
-        </CardHeader>
-        {c.allowedRecipients.length > 0 && (
-          <CardContent>
-            <ul className="font-mono text-xs">
-              {c.allowedRecipients.map((entry) => (
-                <li key={entry}>{entry}</li>
-              ))}
-            </ul>
-          </CardContent>
-        )}
-      </Card>
+        <GroupCard
+          title="Allowed recipients"
+          fields={[
+            {
+              label: "Mail reaches",
+              value: <Listed values={c.allowedRecipients} none="everyone" />,
+            },
+          ]}
+          note={
+            limited
+              ? "Mail really reaches only these addresses and domains. Mail to anyone else is shredded."
+              : "No list is set, so mail reaches everyone it is addressed to."
+          }
+        />
+      </div>
     </PageContainer>
   );
 }

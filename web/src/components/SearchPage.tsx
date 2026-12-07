@@ -171,7 +171,8 @@ export function GridScroller({ minWidth, children }: { minWidth: number; childre
 
 export interface GridColumn {
   key: string;
-  label: string;
+  /** Omit for a column of row actions; it is named for screen readers alone. */
+  label?: string;
   align?: "start" | "center" | "end";
   /** Any CSS length, applied to the column's <col>. Omit to share the remaining space. */
   width?: string;
@@ -204,7 +205,7 @@ export function GridHeader({ columns }: { columns: GridColumn[] }) {
                     : "text-left",
               )}
             >
-              {column.label}
+              {column.label ?? <span className="sr-only">Actions</span>}
             </th>
           ))}
         </tr>

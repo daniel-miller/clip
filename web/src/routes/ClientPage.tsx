@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -15,19 +14,36 @@ import {
 import { Input } from "@/components/ui/input";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { BackLink } from "@/components/BackLink";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { EmptyState, PageError, PageLoading } from "@/components/PageState";
+import { GroupCard } from "@/components/GroupCard";
+import { PageError, PageLoading } from "@/components/PageState";
+import {
+  GridBody,
+  GridHeader,
+  GridRow,
+  GridScroller,
+  SearchCard,
+  SearchEmpty,
+  type GridColumn,
+} from "@/components/SearchPage";
 import { api, post, problemMessage } from "@/lib/api";
-import { formatAbsolute, formatDate } from "@/lib/dates";
+import { formatAbsolute, formatDate, formatRelative } from "@/lib/dates";
+import { count, plural } from "@/lib/status";
 import type { Client, ClientKey, IssuedKey } from "@/lib/types";
+
+const KEY_COLUMNS: GridColumn[] = [
+  { key: "key", label: "Key", width: "150px" },
+  { key: "label", label: "Label" },
+  { key: "issued", label: "Issued", width: "130px" },
+  { key: "used", label: "Last used", width: "200px" },
+  { key: "actions", align: "end", width: "200px" },
+];
+
+/** A value that is not there, said quietly so it does not read as data. */
+function Absent({ children }: { children: React.ReactNode }) {
+  return <span className="text-muted-foreground font-normal">{children}</span>;
+}
 
 /**
  * One client and its keys. A key is what lets a program send mail as the client, so only an
@@ -59,60 +75,119 @@ export function ClientPage() {
     },
   });
 
+  if (clients.isPending)
+    return (
+      <PageContainer width="full" className="max-w-[1100px]">
+        <PageLoading />
+      </PageContainer>
+    );
+
   const client = clients.data?.find((c) => c.handle === handle);
 
+  if (!client)
+    return (
+      <PageContainer width="full" className="max-w-[1100px]">
+        <BackLink to="/clients">Clients</BackLink>
+        <PageError
+          error={clients.error ?? new Error(`There is no client with the handle ${handle}.`)}
+        />
+      </PageContainer>
+    );
+
   return (
-    <PageContainer>
-      <Link to="/clients" className="text-muted-foreground hover:text-foreground text-sm">
-        <i className="fa-sharp fa-regular fa-arrow-left mr-1" aria-hidden="true" />
-        Clients
-      </Link>
+    <PageContainer width="full" className="max-w-[1100px]">
+      <div className="space-y-1.5">
+        <BackLink to="/clients">Clients</BackLink>
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {client.name}
+              {!client.isEnabled && <Badge variant="secondary">Disabled</Badge>}
+            </span>
+          }
+          subtitle={`${plural(client.activeKeys, "active key", "active keys")} · ${plural(client.domains.length, "sending domain", "sending domains")}`}
+          actions={<Button onClick={() => setIssuing(true)}>Issue a key</Button>}
+        />
+      </div>
 
-      <PageHeader
-        title={client?.name ?? handle}
-        subtitle="The keys that let a program send mail as this client"
-        actions={<Button onClick={() => setIssuing(true)}>Issue a key</Button>}
-      />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <GroupCard
+          title="The client"
+          fields={[
+            { label: "Handle", value: <span className="font-mono">{client.handle}</span> },
+            {
+              label: "Status",
+              value: client.isEnabled ? "Enabled" : "Disabled, every request it makes is refused",
+            },
+            {
+              label: "Sending domains",
+              value:
+                client.domains.length === 0 ? (
+                  <Absent>none</Absent>
+                ) : (
+                  client.domains.map((domain) => (
+                    <span key={domain} className="block font-mono">
+                      {domain}
+                    </span>
+                  ))
+                ),
+            },
+            { label: "Active keys", value: count(client.activeKeys) },
+            client.lastUsedAt
+              ? {
+                  label: "Key last used",
+                  value: formatAbsolute(client.lastUsedAt),
+                  sub: formatRelative(client.lastUsedAt),
+                }
+              : { label: "Key last used", value: <Absent>never</Absent> },
+            {
+              label: "Dispatches",
+              value: (
+                <Link
+                  to={`/?client=${encodeURIComponent(client.handle)}`}
+                  className="text-link hover:underline"
+                >
+                  {count(client.dispatches)}
+                </Link>
+              ),
+            },
+          ]}
+        />
+      </div>
 
-      {keys.isPending ? (
-        <PageLoading rows={3} />
-      ) : keys.isError ? (
-        <PageError error={keys.error} />
-      ) : (
-        <Card>
-          <CardContent className="p-0">
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Keys</h2>
+
+        {keys.isPending ? (
+          <PageLoading rows={3} />
+        ) : keys.isError ? (
+          <PageError error={keys.error} />
+        ) : (
+          <SearchCard>
             {keys.data.length === 0 ? (
-              <EmptyState icon="fa-sharp fa-regular fa-key">This client has no keys</EmptyState>
+              <SearchEmpty message="This client has no keys" />
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Key</TableHead>
-                    <TableHead>Label</TableHead>
-                    <TableHead>Issued</TableHead>
-                    <TableHead>Last used</TableHead>
-                    <TableHead className="text-right">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <GridScroller minWidth={760}>
+                <GridHeader columns={KEY_COLUMNS} />
+                <GridBody>
                   {keys.data.map((key) => (
-                    <TableRow
+                    <GridRow
                       key={key.prefix}
                       className={key.revokedAt ? "text-muted-foreground" : undefined}
                     >
-                      <TableCell className="font-mono text-xs">{key.prefix}</TableCell>
-                      <TableCell>{key.label ?? "No label"}</TableCell>
-                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                      <span className="font-mono text-xs">{key.prefix}</span>
+                      <div className="truncate">{key.label ?? <Absent>no label</Absent>}</div>
+                      <span className="font-mono text-xs whitespace-nowrap">
                         {formatDate(key.createdAt)}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                      </span>
+                      <span className="font-mono text-xs whitespace-nowrap">
                         {key.lastUsedAt ? formatAbsolute(key.lastUsedAt) : "Never"}
-                      </TableCell>
-                      <TableCell className="text-right">
+                      </span>
+                      <div className="text-right">
                         {key.revokedAt ? (
-                          <Badge variant="secondary">Revoked {formatDate(key.revokedAt)}</Badge>
+                          <Badge variant="secondary" className="whitespace-nowrap">
+                            Revoked {formatDate(key.revokedAt)}
+                          </Badge>
                         ) : (
                           <Button
                             variant="outline"
@@ -125,15 +200,15 @@ export function ClientPage() {
                             Revoke
                           </Button>
                         )}
-                      </TableCell>
-                    </TableRow>
+                      </div>
+                    </GridRow>
                   ))}
-                </TableBody>
-              </Table>
+                </GridBody>
+              </GridScroller>
             )}
-          </CardContent>
-        </Card>
-      )}
+          </SearchCard>
+        )}
+      </section>
 
       <ConfirmDialog
         open={revoking !== null}

@@ -87,7 +87,10 @@ export interface Delivery {
 
 export interface DeliveryPage {
   items: Delivery[];
-  next: number | null;
+  /** How many of the dispatch's deliveries match, across every page. */
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface RetryResult {

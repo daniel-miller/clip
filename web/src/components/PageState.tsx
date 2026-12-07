@@ -22,16 +22,7 @@ export function PageError({ error }: { error: unknown }) {
   );
 }
 
-export function EmptyState({ icon, children }: { icon: string; children: React.ReactNode }) {
-  return (
-    <div className="text-muted-foreground flex flex-col items-center gap-2 py-12 text-center text-sm">
-      <i className={`${icon} text-2xl opacity-60`} aria-hidden="true" />
-      <p>{children}</p>
-    </div>
-  );
-}
-
-/** A label over a value, for the facts at the top of a detail page. */
+/** A label over a value, for the facts in a side panel. */
 export function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">

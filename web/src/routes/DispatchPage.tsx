@@ -1,39 +1,85 @@
-import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CopyableId } from "@/components/ui/copyable-id";
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "react-router";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Card } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { BackLink } from "@/components/BackLink";
 import { DeliverySheet } from "@/components/DeliverySheet";
 import { DispatchActions } from "@/components/DispatchActions";
-import { FilterSelect, SearchInput } from "@/components/Filters";
-import { EmptyState, Fact, PageError, PageLoading } from "@/components/PageState";
-import { StateBadge, StatusBadge, StatusCounts } from "@/components/StatusBadge";
+import { GroupCard, type GroupField } from "@/components/GroupCard";
+import { PageError, PageLoading } from "@/components/PageState";
+import {
+  FilterChips,
+  GridBody,
+  GridHeader,
+  GridRow,
+  GridScroller,
+  Pager,
+  SearchCard,
+  SearchEmpty,
+  SearchInput,
+  SearchToolbar,
+  SelectControl,
+  type FilterChip,
+  type GridColumn,
+} from "@/components/SearchPage";
+import { StateBadge, StatusBadge } from "@/components/StatusBadge";
+import { SystemIdentifiers } from "@/components/SystemIdentifiers";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { api, withQuery } from "@/lib/api";
-import { formatAbsolute } from "@/lib/dates";
-import { canSend, count, statusText } from "@/lib/status";
-import { deliveryStatuses, type Delivery, type DeliveryPage, type Dispatch } from "@/lib/types";
+import { PAGE_SIZE } from "@/lib/controls";
+import { formatAbsolute, formatDate, formatRelative } from "@/lib/dates";
+import { canSend, count, plural, statusText } from "@/lib/status";
+import {
+  deliveryStatuses,
+  type Delivery,
+  type DeliveryPage,
+  type DeliveryStatus,
+  type Dispatch,
+} from "@/lib/types";
 
-function when(value: string | null, otherwise = "Not yet") {
-  return <span className="font-mono text-xs">{value ? formatAbsolute(value) : otherwise}</span>;
+const COLUMNS: GridColumn[] = [
+  { key: "recipient", label: "Recipient" },
+  { key: "status", label: "Status", width: "130px" },
+  { key: "attempts", label: "Attempts", align: "end", width: "110px" },
+  { key: "changed", label: "Last change", width: "190px" },
+  { key: "error", label: "Error" },
+];
+
+/** A value that is not there, said quietly so it does not read as data. */
+function Absent({ children }: { children: React.ReactNode }) {
+  return <span className="text-muted-foreground font-normal">{children}</span>;
+}
+
+/**
+ * A moment on the timeline: the time itself, how long ago underneath, and who did it when someone
+ * did. A moment still to come reads "Not yet" rather than leaving a gap.
+ */
+function moment(
+  label: string,
+  at: string | null,
+  options: { by?: string | null; otherwise?: string } = {},
+): GroupField {
+  if (!at) return { label, value: <Absent>{options.otherwise ?? "Not yet"}</Absent> };
+
+  const ago = formatRelative(at);
+  return {
+    label,
+    value: formatAbsolute(at),
+    sub: options.by ? `${ago} by ${options.by}` : ago,
+  };
 }
 
 function Deliveries({ dispatch }: { dispatch: Dispatch }) {
   const [status, setStatus] = useState("");
   const [address, setAddress] = useState("");
+  const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Delivery | null>(null);
-  const onAddress = useCallback((value: string) => setAddress(value), []);
   const queryClient = useQueryClient();
+
+  const settled = useDebouncedValue(address.trim(), 300);
+  const filtering = Boolean(status || settled);
 
   // A change to one recipient moves the dispatch's counts, and can reopen or complete it.
   function changed(delivery: Delivery) {
@@ -43,47 +89,79 @@ function Deliveries({ dispatch }: { dispatch: Dispatch }) {
     void queryClient.invalidateQueries({ queryKey: ["dispatches"] });
   }
 
-  const deliveries = useInfiniteQuery({
-    queryKey: ["deliveries", dispatch.dispatchId, status, address],
-    queryFn: ({ pageParam }) =>
+  const deliveries = useQuery({
+    queryKey: ["deliveries", dispatch.dispatchId, status, settled, page],
+    queryFn: () =>
       api<DeliveryPage>(
         withQuery(`/operator/dispatches/${dispatch.dispatchId}/deliveries`, {
           status,
-          address,
-          after: pageParam,
-          take: 100,
+          address: settled,
+          page,
+          pageSize: PAGE_SIZE,
         }),
       ),
-    initialPageParam: null as number | null,
-    getNextPageParam: (last) => last.next ?? undefined,
+    placeholderData: keepPreviousData,
   });
 
-  const rows = deliveries.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = deliveries.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const end = Math.min(page * PAGE_SIZE, total);
+
+  // Any change to what is asked for goes back to the first page, as on the lists.
+  const filter = useCallback((change: () => void) => {
+    change();
+    setPage(1);
+  }, []);
+
+  // Sending one recipient again can move the last of a status out of a filtered page, so a page
+  // that no longer exists falls back to the last one that does.
+  useEffect(() => {
+    if (deliveries.data && !deliveries.isPlaceholderData && page > totalPages) setPage(totalPages);
+  }, [deliveries.data, deliveries.isPlaceholderData, page, totalPages]);
+
+  const chips = [
+    status && {
+      key: "status",
+      label: statusText[status as DeliveryStatus]?.label ?? status,
+      clear: () => filter(() => setStatus("")),
+    },
+  ].filter(Boolean) as FilterChip[];
+
+  const clearAll = () =>
+    filter(() => {
+      setStatus("");
+      setAddress("");
+    });
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>Deliveries</CardTitle>
-        <div className="flex flex-wrap items-center gap-2">
+    <section className="space-y-2">
+      <h2 className="text-sm font-semibold">Deliveries</h2>
+
+      <SearchCard>
+        <SearchToolbar>
           <SearchInput
-            label="Search recipients"
-            placeholder="Recipient address"
             value={address}
-            onChange={onAddress}
+            onChange={(value) => filter(() => setAddress(value))}
+            placeholder="Search by recipient address"
           />
-          <FilterSelect
+          <SelectControl
             label="Status"
-            all="Any status"
             value={status}
-            onChange={setStatus}
-            options={deliveryStatuses.map((value) => ({
-              value,
-              label: statusText[value].label,
-            }))}
-          />
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
+            onChange={(value) => filter(() => setStatus(value))}
+            className="min-w-[170px]"
+          >
+            <option value="">Status: any</option>
+            {deliveryStatuses.map((value) => (
+              <option key={value} value={value}>
+                {statusText[value].label}
+              </option>
+            ))}
+          </SelectControl>
+        </SearchToolbar>
+
+        <FilterChips chips={chips} onClearAll={clearAll} />
+
         {deliveries.isPending ? (
           <div className="p-4">
             <PageLoading />
@@ -92,64 +170,54 @@ function Deliveries({ dispatch }: { dispatch: Dispatch }) {
           <div className="p-4">
             <PageError error={deliveries.error} />
           </div>
-        ) : rows.length === 0 ? (
-          <EmptyState icon="fa-sharp fa-regular fa-envelope">
-            {status || address ? "No delivery matches these filters" : "No recipients yet"}
-          </EmptyState>
+        ) : total === 0 ? (
+          <SearchEmpty
+            message={filtering ? "No delivery matches these filters" : "No recipients yet"}
+            onClearAll={filtering ? clearAll : undefined}
+          />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Recipient</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Attempts</TableHead>
-                <TableHead>Last change</TableHead>
-                <TableHead>Error</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((delivery) => (
-                <TableRow key={delivery.deliveryId}>
-                  <TableCell>
+          <GridScroller minWidth={860}>
+            <GridHeader columns={COLUMNS} />
+            <GridBody>
+              {deliveries.data.items.map((delivery) => (
+                <GridRow key={delivery.deliveryId}>
+                  <div className="min-w-0">
                     <button
                       type="button"
-                      className="text-link text-left font-medium hover:underline"
+                      className="text-link block max-w-full truncate text-left font-medium hover:underline"
                       onClick={() => setOpen(delivery)}
                     >
                       {delivery.address}
                     </button>
                     {delivery.name && (
-                      <div className="text-muted-foreground text-xs">{delivery.name}</div>
+                      <div className="text-muted-foreground truncate text-xs">{delivery.name}</div>
                     )}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={delivery.status} />
-                  </TableCell>
-                  <TableCell className="text-right font-mono">{delivery.attempts}</TableCell>
-                  <TableCell className="font-mono text-xs whitespace-nowrap">
+                  </div>
+                  <StatusBadge status={delivery.status} />
+                  <div className="text-right font-mono">{delivery.attempts}</div>
+                  <span className="font-mono text-xs whitespace-nowrap">
                     {formatAbsolute(delivery.settledAt ?? delivery.sentAt ?? delivery.updatedAt)}
-                  </TableCell>
-                  <TableCell className="text-danger max-w-sm truncate text-sm">
+                  </span>
+                  <div className="text-danger truncate" title={delivery.error ?? undefined}>
                     {delivery.error}
-                  </TableCell>
-                </TableRow>
+                  </div>
+                </GridRow>
               ))}
-            </TableBody>
-          </Table>
+            </GridBody>
+          </GridScroller>
         )}
-      </CardContent>
 
-      {deliveries.hasNextPage && (
-        <div className="border-border border-t p-3">
-          <Button
-            variant="outline"
-            onClick={() => deliveries.fetchNextPage()}
-            disabled={deliveries.isFetchingNextPage}
-          >
-            {deliveries.isFetchingNextPage ? "Loading" : "Show more recipients"}
-          </Button>
-        </div>
-      )}
+        {total > 0 && (
+          <Pager
+            page={page}
+            totalPages={totalPages}
+            start={start}
+            end={end}
+            isFetching={deliveries.isFetching}
+            onPage={setPage}
+          />
+        )}
+      </SearchCard>
 
       <DeliverySheet
         delivery={open}
@@ -157,6 +225,41 @@ function Deliveries({ dispatch }: { dispatch: Dispatch }) {
         onChanged={changed}
         onClose={() => setOpen(null)}
       />
+    </section>
+  );
+}
+
+/** How many recipients are in each status, each with what the status means. */
+function StatusTally({ dispatch }: { dispatch: Dispatch }) {
+  const present = deliveryStatuses.filter((status) => (dispatch.deliveries[status] ?? 0) > 0);
+
+  return (
+    <Card className="overflow-hidden">
+      <div className="border-border bg-muted/30 border-b px-4 py-2.5">
+        <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+          Where they stand
+        </h3>
+      </div>
+      <div className="px-4 py-1">
+        {present.length === 0 ? (
+          <p className="text-muted-foreground py-6 text-center text-sm">No recipients yet</p>
+        ) : (
+          present.map((status) => (
+            <div
+              key={status}
+              className="border-border/50 flex items-baseline justify-between gap-4 border-b py-2.5 last:border-0"
+            >
+              <div className="min-w-0">
+                <StatusBadge status={status} />
+                <p className="text-muted-foreground mt-1 text-xs">{statusText[status].meaning}</p>
+              </div>
+              <span className="text-sm font-semibold">
+                {count(dispatch.deliveries[status] ?? 0)}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
     </Card>
   );
 }
@@ -172,40 +275,36 @@ export function DispatchPage() {
 
   if (dispatch.isPending)
     return (
-      <PageContainer width="wide">
+      <PageContainer width="full" className="max-w-[1100px]">
         <PageLoading />
       </PageContainer>
     );
 
   if (dispatch.isError)
     return (
-      <PageContainer width="wide">
+      <PageContainer width="full" className="max-w-[1100px]">
+        <BackLink to="/">Dispatches</BackLink>
         <PageError error={dispatch.error} />
-        <Link to="/" className="text-link text-sm hover:underline">
-          Back to the dispatches.
-        </Link>
       </PageContainer>
     );
 
   const d = dispatch.data;
 
   return (
-    <PageContainer width="wide">
-      <Link to="/" className="text-muted-foreground hover:text-foreground text-sm">
-        <i className="fa-sharp fa-regular fa-arrow-left mr-1" aria-hidden="true" />
-        Dispatches
-      </Link>
-
-      <PageHeader
-        title={d.label ?? d.subject ?? d.dispatchId}
-        subtitle={`${d.clientName}, ${count(d.deliveryCount)} ${d.deliveryCount === 1 ? "recipient" : "recipients"}`}
-        actions={
-          <>
-            <StateBadge state={d.state} />
-            <DispatchActions dispatch={d} onNotice={setNotice} />
-          </>
-        }
-      />
+    <PageContainer width="full" className="max-w-[1100px]">
+      <div className="space-y-1.5">
+        <BackLink to="/">Dispatches</BackLink>
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {d.label ?? d.subject ?? d.dispatchId}
+              <StateBadge state={d.state} />
+            </span>
+          }
+          subtitle={`${d.clientName} · ${plural(d.deliveryCount, "recipient", "recipients")} · submitted ${formatDate(d.createdAt)}`}
+          actions={<DispatchActions dispatch={d} onNotice={setNotice} />}
+        />
+      </div>
 
       {notice && (
         <p
@@ -220,49 +319,48 @@ export function DispatchPage() {
         </p>
       )}
 
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Fact label="From">
-              {d.fromName ? `${d.fromName} <${d.fromAddress}>` : d.fromAddress}
-            </Fact>
-            <Fact label="Sending domain">
-              <span className="font-mono text-xs">{d.domain}</span>
-            </Fact>
-            <Fact label="Reply to">{d.replyTo ?? "None"}</Fact>
-            <Fact label="Tag">{d.tag ?? "None"}</Fact>
-            <Fact label="Submitted">{when(d.createdAt)}</Fact>
-            <Fact label="Send time">{when(d.sendAt, "As soon as possible")}</Fact>
-            <Fact label="Sealed">{when(d.sealedAt)}</Fact>
-            <Fact label="Completed">{when(d.completedAt)}</Fact>
-            {d.heldAt && d.state === "held" && (
-              <Fact label="Held">
-                {when(d.heldAt)} {d.heldBy && <span className="text-xs">by {d.heldBy}</span>}
-              </Fact>
-            )}
-            {d.cancelledAt && (
-              <Fact label="Cancelled">
-                {when(d.cancelledAt)}{" "}
-                {d.cancelledBy && <span className="text-xs">by {d.cancelledBy}</span>}
-              </Fact>
-            )}
-            {d.sweptAt && <Fact label="Bodies removed">{when(d.sweptAt)}</Fact>}
-            <div className="col-span-2 md:col-span-4">
-              <Fact label="Subject">{d.subject ?? "Each recipient has their own"}</Fact>
-            </div>
-            <div className="col-span-2 md:col-span-4">
-              <Fact label="Deliveries">
-                <StatusCounts counts={d.deliveries} />
-              </Fact>
-            </div>
-          </dl>
-          <div className="flex flex-col gap-1">
-            <CopyableId label="Dispatch" value={d.dispatchId} />
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <GroupCard
+          title="The message"
+          fields={[
+            {
+              label: "Subject",
+              value: d.subject ?? <Absent>Each recipient has their own</Absent>,
+            },
+            {
+              label: "From",
+              value: d.fromName ? `${d.fromName} <${d.fromAddress}>` : d.fromAddress,
+            },
+            { label: "Reply to", value: d.replyTo ?? <Absent>not set</Absent> },
+            { label: "Sending domain", value: <span className="font-mono">{d.domain}</span> },
+            { label: "Tag", value: d.tag ?? <Absent>not set</Absent> },
+          ]}
+        />
+
+        <GroupCard
+          title="Timeline"
+          fields={[
+            moment("Submitted", d.createdAt),
+            moment("Send time", d.sendAt, { otherwise: "As soon as possible" }),
+            moment("Sealed", d.sealedAt),
+            moment("Completed", d.completedAt),
+            ...(d.heldAt && d.state === "held" ? [moment("Held", d.heldAt, { by: d.heldBy })] : []),
+            ...(d.cancelledAt ? [moment("Cancelled", d.cancelledAt, { by: d.cancelledBy })] : []),
+            ...(d.sweptAt ? [moment("Bodies removed", d.sweptAt)] : []),
+          ]}
+        />
+
+        <StatusTally dispatch={d} />
+      </div>
 
       <Deliveries dispatch={d} />
+
+      <SystemIdentifiers
+        ids={[
+          { label: "Dispatch", value: d.dispatchId },
+          { label: "Client", value: d.clientHandle },
+        ]}
+      />
     </PageContainer>
   );
 }
