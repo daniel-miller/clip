@@ -14,11 +14,12 @@ public sealed class OperatorSessionTests
     private static readonly DateTimeOffset Now = new(2026, 11, 23, 16, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void A_session_reads_back_as_the_address_and_company_it_was_made_for()
+    public void A_session_reads_back_as_the_address_company_and_expiry_it_was_made_for()
     {
         var token = OperatorSession.Create("Acme", "Ana@Example.org", Now.AddHours(12), Secret);
 
-        Assert.Equal(new SignedIn("acme", "Ana@Example.org"), OperatorSession.Read(token, Now, Secret));
+        Assert.Equal(
+            new SignedIn("acme", "Ana@Example.org", Now.AddHours(12)), OperatorSession.Read(token, Now, Secret));
     }
 
     [Fact]

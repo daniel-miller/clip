@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 
@@ -27,6 +28,9 @@ public sealed class OperatorAuthenticationHandler : AuthenticationHandler<Authen
 
     public const string EmailClaim = "clip:operator_email";
     public const string CompanyClaim = "clip:company";
+
+    /// <summary>When the session ends, in Unix seconds.</summary>
+    public const string ExpiresClaim = "clip:session_expires";
 
     /// <summary><c>operator</c> or <c>manager</c>. Absent for a person on no list.</summary>
     public const string RoleClaim = "clip:role";
@@ -62,7 +66,8 @@ public sealed class OperatorAuthenticationHandler : AuthenticationHandler<Authen
         var claims = new List<Claim>
         {
             new(EmailClaim, signedIn.Email),
-            new(CompanyClaim, signedIn.Company)
+            new(CompanyClaim, signedIn.Company),
+            new(ExpiresClaim, signedIn.ExpiresAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture))
         };
 
         var access = _settings.Resolve(signedIn.Company, signedIn.Email);

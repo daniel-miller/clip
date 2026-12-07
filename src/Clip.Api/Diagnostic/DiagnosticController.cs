@@ -58,7 +58,7 @@ public sealed class DiagnosticController : ControllerBase
     /// Health and version read the same assembly attribute, so they cannot disagree. Commit is
     /// null when the binary was built outside a git checkout.
     /// </remarks>
-    private static (string Version, string? Commit) ReadVersion()
+    internal static (string Version, string? Commit) ReadVersion()
     {
         var informational = typeof(DiagnosticController).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;

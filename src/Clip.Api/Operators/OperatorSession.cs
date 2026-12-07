@@ -79,7 +79,9 @@ public static class OperatorSession
         if (DateTimeOffset.FromUnixTimeSeconds(seconds) <= now)
             return null;
 
-        return parts[2].Length == 0 ? null : new SignedIn(parts[1], parts[2]);
+        return parts[2].Length == 0
+            ? null
+            : new SignedIn(parts[1], parts[2], DateTimeOffset.FromUnixTimeSeconds(seconds));
     }
 
     private static byte[] Sign(string body, string secret) =>
@@ -89,4 +91,5 @@ public static class OperatorSession
 /// <summary>Who a session stands for.</summary>
 /// <param name="Company">The company signed in with. Empty for the workstation's own sign-in.</param>
 /// <param name="Email">The address its identity provider reported.</param>
-public sealed record SignedIn(string Company, string Email);
+/// <param name="ExpiresAt">When the session stops being believed.</param>
+public sealed record SignedIn(string Company, string Email, DateTimeOffset ExpiresAt);
