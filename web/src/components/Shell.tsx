@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HelpMenu } from "@/components/HelpMenu";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageError, PageLoading } from "@/components/PageState";
 import { NotFoundPage } from "@/routes/NotFoundPage";
@@ -242,6 +243,7 @@ export function Shell() {
           <Button variant="ghost" size="sm" onClick={signOut}>
             Sign out
           </Button>
+          <HelpMenu isOperator={isOperator} />
         </Topbar>
         <ShellMain>
           <Outlet />

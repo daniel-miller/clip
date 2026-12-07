@@ -7,6 +7,7 @@ import { DispatchPage } from "./routes/DispatchPage";
 import { DispatchesPage } from "./routes/DispatchesPage";
 import { NotFoundPage } from "./routes/NotFoundPage";
 import { ShreddedPage } from "./routes/ShreddedPage";
+import { SystemPage } from "./routes/SystemPage";
 
 export const router = createBrowserRouter([
   {
@@ -37,6 +38,14 @@ export const router = createBrowserRouter([
         element: (
           <OperatorOnly>
             <CouriersPage />
+          </OperatorOnly>
+        ),
+      },
+      {
+        path: "about",
+        element: (
+          <OperatorOnly>
+            <SystemPage />
           </OperatorOnly>
         ),
       },

@@ -179,3 +179,36 @@ export interface ShreddedFile {
   name: string;
   html: string;
 }
+
+export interface About {
+  build: {
+    version: string;
+    /** The commit the binary was built from. Null outside a git checkout. */
+    commit: string | null;
+  };
+  server: {
+    machineName: string;
+    environment: string;
+    framework: string;
+    operatingSystem: string;
+    architecture: string;
+    processorCount: number;
+    processId: number;
+    processStartedAt: string;
+    processUptime: string;
+    workingSetBytes: number;
+    gcTotalMemoryBytes: number;
+    serverTime: string;
+    timezone: string;
+  };
+  /** Every company people sign in with, and the operators listed under it. */
+  companies: { handle: string; name: string; operators: string[] }[];
+  session: {
+    email: string;
+    /** The company signed in with. Empty for a workstation's own sign-in. */
+    company: string;
+    role: Role;
+    lifetimeHours: number;
+    expiresAt: string | null;
+  };
+}
