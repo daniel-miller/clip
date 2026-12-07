@@ -19,7 +19,11 @@ namespace Clip.Api.Tests;
 /// </remarks>
 public sealed class AboutEndpointTests : IClassFixture<ClipApiFactory>
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 7, 16, 0, 0, TimeSpan.Zero);
+    // An hour ahead of the real time, not a fixed date: the uptime runs from when this process
+    // really started, and a clock behind that start would make it negative. Whole seconds,
+    // because the session cookie keeps no finer.
+    private static readonly DateTimeOffset Now =
+        DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
 
     private readonly OperatorSettings _operators = OperatorSessionTests.TwoCompanies();
     private readonly WebApplicationFactory<Program> _app;
