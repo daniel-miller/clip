@@ -161,7 +161,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
 
         var ben = await SignedIn("globex", "ticket-ben");
 
-        var page = await ben.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?take=200");
+        var page = await ben.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?pageSize=200");
         Assert.Contains(page!.Items, x => x.DispatchId == mine.DispatchId);
         Assert.DoesNotContain(page.Items, x => x.DispatchId == theirs.DispatchId);
         Assert.All(page.Items, x => Assert.Equal("mailer", x.ClientHandle));
@@ -170,8 +170,12 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var asked = await ben.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?client=learning");
         Assert.Empty(asked!.Items);
 
+        // The total is counted within the same limits, so it gives away nothing about the rest.
+        Assert.Equal(0, asked.Total);
+        Assert.Equal(page.Items.Count, page.Total);
+
         var ana = await SignedIn("acme", "ticket-ana");
-        var all = await ana.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?take=200");
+        var all = await ana.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?pageSize=200");
         Assert.Contains(all!.Items, x => x.DispatchId == mine.DispatchId);
         Assert.Contains(all.Items, x => x.DispatchId == theirs.DispatchId);
     }

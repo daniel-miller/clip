@@ -65,8 +65,13 @@ public sealed class OperatorDispatchPage
 {
     public List<OperatorDispatch> Items { get; set; } = [];
 
-    /// <summary>Pass this as <c>before</c> to read the next page. Null on the last page.</summary>
-    public string? Next { get; set; }
+    /// <summary>How many dispatches match, across every page.</summary>
+    public int Total { get; set; }
+
+    /// <summary>The 1-based page these are.</summary>
+    public int Page { get; set; }
+
+    public int PageSize { get; set; }
 }
 
 public sealed class OperatorDelivery
@@ -179,14 +184,15 @@ public interface IOperatorReader
     /// <param name="state">Only dispatches in this state.</param>
     /// <param name="client">Only this client's, by its handle.</param>
     /// <param name="search">Text in the label, the subject or the dispatch id.</param>
-    /// <param name="before">The <c>next</c> of the page before.</param>
-    /// <param name="take">How many to return.</param>
+    /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
+    /// <param name="pageSize">How many to a page.</param>
     /// <param name="within">
-    /// The handles of the only clients to look in, for a manager. Null looks in all of them.
+    /// The handles of the only clients to look in, for a manager. Null looks in all of them. The
+    /// total is counted within them too.
     /// </param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorDispatchPage> ListDispatchesAsync(
-        string? state, string? client, string? search, string? before, int take,
+        string? state, string? client, string? search, int page, int pageSize,
         IReadOnlyList<string>? within = null, CancellationToken ct = default);
 
     /// <summary>The handle of the client a dispatch belongs to, or null when there is none.</summary>
@@ -252,10 +258,9 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         join public.client c on c.client_id = d.client_id
         """;
 
-    // Newest first, each page starting strictly after the last row of the one before. The
-    // search reads the label, the subject and the dispatch id. A client names each dispatch
+    // The search reads the label, the subject and the dispatch id. A client names each dispatch
     // with its own id, so a person arriving from the calling app with its id finds the dispatch.
-    private const string ListDispatchesSql = DispatchColumns + """
+    private const string DispatchFilter = """
 
         where (@state::text is null or d.dispatch_state = @state)
           and (@client::text is null or c.client_handle = @client)
@@ -264,11 +269,23 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                or d.dispatch_label ilike @search
                or d.dispatch_subject ilike @search
                or d.dispatch_id::text ilike @search)
-          and (@beforeAt::timestamptz is null
-               or (d.dispatch_created_at, d.dispatch_id) < (@beforeAt, @beforeId))
-        order by d.dispatch_created_at desc, d.dispatch_id desc
-        limit @take;
         """;
+
+    // Newest first, a numbered page at a time. The id breaks ties between dispatches created in
+    // the same instant, so the order is total and no row falls between two pages.
+    private const string ListDispatchesSql = DispatchColumns + DispatchFilter + """
+
+        order by d.dispatch_created_at desc, d.dispatch_id desc
+        limit @take offset @skip;
+        """;
+
+    // A query of its own rather than a window count on the page: a window count would make the
+    // list work out every matching dispatch's delivery tally, not only the page's.
+    private const string CountDispatchesSql = """
+        select count(*)::int
+        from public.dispatch d
+        join public.client c on c.client_id = d.client_id
+        """ + DispatchFilter + ";";
 
     private const string FindDispatchSql = DispatchColumns + """
 
@@ -378,37 +395,42 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         """;
 
     public async Task<OperatorDispatchPage> ListDispatchesAsync(
-        string? state, string? client, string? search, string? before, int take,
+        string? state, string? client, string? search, int page, int pageSize,
         IReadOnlyList<string>? within = null, CancellationToken ct = default)
     {
-        var (beforeAt, beforeId) = ReadCursor(before);
+        var filter = new
+        {
+            state = Blank(state),
+            client = Blank(client),
+            within = within?.ToArray(),
+            search = Contains(search)
+        };
 
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
-        // One more than the page, to know whether another page follows.
-        var rows = (await connection.QueryAsync<OperatorDispatch>(new CommandDefinition(
+        var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            CountDispatchesSql, filter, cancellationToken: ct));
+
+        var rows = await connection.QueryAsync<OperatorDispatch>(new CommandDefinition(
             ListDispatchesSql,
             new
             {
-                state = Blank(state),
-                client = Blank(client),
-                within = within?.ToArray(),
-                search = Contains(search),
-                beforeAt,
-                beforeId,
-                take = take + 1
+                filter.state,
+                filter.client,
+                filter.within,
+                filter.search,
+                skip = (page - 1) * pageSize,
+                take = pageSize
             },
-            cancellationToken: ct))).AsList();
+            cancellationToken: ct));
 
-        var page = new OperatorDispatchPage { Items = rows.Take(take).Select(Counted).ToList() };
-
-        if (rows.Count > take)
+        return new OperatorDispatchPage
         {
-            var last = page.Items[^1];
-            page.Next = $"{last.CreatedAt.ToUniversalTime():O}_{last.DispatchId:N}";
-        }
-
-        return page;
+            Items = [.. rows.Select(Counted)],
+            Total = total,
+            Page = page,
+            PageSize = pageSize
+        };
     }
 
     public async Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default)
@@ -506,21 +528,5 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         var escaped = value.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
         return $"%{escaped}%";
-    }
-
-    // A cursor that does not read as one starts from the top, which is what a stale link does.
-    private static (DateTime? At, Guid? Id) ReadCursor(string? before)
-    {
-        if (string.IsNullOrWhiteSpace(before))
-            return (null, null);
-
-        var parts = before.Split('_');
-
-        return parts.Length == 2
-            && DateTimeOffset.TryParse(
-                parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at)
-            && Guid.TryParse(parts[1], out var id)
-                ? (at.UtcDateTime, id)
-                : (null, null);
     }
 }

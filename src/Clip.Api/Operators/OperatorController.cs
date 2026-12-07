@@ -34,17 +34,20 @@ public sealed class OperatorController(
 {
     private const int MaxTake = 200;
 
+    /// <summary>Rows in a page of dispatches when the caller names no size. The web app's too.</summary>
+    private const int DefaultPageSize = 25;
+
     /// <summary>Dispatches, newest first: every client's, or a manager's own clients'.</summary>
     /// <param name="state">Only dispatches in this state.</param>
     /// <param name="client">Only this client's, by its handle.</param>
     /// <param name="search">Text in the label, the subject or the client's own key.</param>
-    /// <param name="before">The <c>next</c> of the page before.</param>
-    /// <param name="take">How many to return, up to 200.</param>
+    /// <param name="page">1-based. Below 1 is read as the first page.</param>
+    /// <param name="pageSize">How many to a page, up to 200.</param>
     [HttpGet("operator/dispatches")]
     [ProducesResponseType(typeof(OperatorDispatchPage), StatusCodes.Status200OK)]
     public async Task<IActionResult> Dispatches(
         [FromQuery] string? state, [FromQuery] string? client, [FromQuery] string? search,
-        [FromQuery] string? before, [FromQuery] int take = 50,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
         if (!string.IsNullOrWhiteSpace(state) && !DispatchState.All.Contains(state.Trim()))
@@ -54,7 +57,13 @@ public sealed class OperatorController(
                 statusCode: StatusCodes.Status400BadRequest);
 
         return Ok(await reader.ListDispatchesAsync(
-            state, client, search, before, Math.Clamp(take, 1, MaxTake), Within(), cancellationToken));
+            state,
+            client,
+            search,
+            Math.Max(1, page),
+            pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxTake),
+            Within(),
+            cancellationToken));
     }
 
     [HttpGet("operator/dispatches/{dispatchId:guid}")]

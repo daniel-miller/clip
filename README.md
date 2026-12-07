@@ -138,7 +138,7 @@ their own. Shredded mail and couriers are an operator's only:
 | Request | Answers with |
 | --- | --- |
 | `GET /auth/session` | Who is signed in, with their `role` and a manager's `clients`. 401 when nobody is |
-| `GET /operator/dispatches` | Dispatches, newest first. Filters: `state`, `client`, `search`; pages with `before` |
+| `GET /operator/dispatches` | Dispatches, newest first. Filters: `state`, `client`, `search`; pages with `page` and `pageSize` (25 unless asked), and answers the `total` |
 | `GET /operator/dispatches/{id}` | One dispatch with its counts |
 | `GET /operator/dispatches/{id}/deliveries` | Its deliveries. Filters: `status`, `address`; pages with `after` |
 | `GET /operator/deliveries/{id}/events` | What the courier reported about one delivery |

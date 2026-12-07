@@ -261,24 +261,34 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     }
 
     [Fact]
-    public async Task Dispatches_are_read_newest_first_a_page_at_a_time()
+    public async Task Dispatches_are_read_newest_first_a_numbered_page_at_a_time()
     {
         if (NoDatabase) return;
         foreach (var name in new[] { "page-a", "page-b", "page-c" })
             await Submit(name, "Paged " + name);
         var browser = await SignedIn();
 
-        var first = await browser.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?search=Paged&take=2");
+        var first = await browser.GetFromJsonAsync<OperatorDispatchPage>(
+            "operator/dispatches?search=Paged&pageSize=2");
         Assert.Equal(["Paged page-c", "Paged page-b"], first!.Items.Select(x => x.Label));
-        Assert.NotNull(first.Next);
+        Assert.Equal(3, first.Total);
+        Assert.Equal(1, first.Page);
+        Assert.Equal(2, first.PageSize);
 
         var second = await browser.GetFromJsonAsync<OperatorDispatchPage>(
-            $"operator/dispatches?search=Paged&take=2&before={Uri.EscapeDataString(first.Next)}");
+            "operator/dispatches?search=Paged&pageSize=2&page=2");
         Assert.Equal(["Paged page-a"], second!.Items.Select(x => x.Label));
-        Assert.Null(second.Next);
+        Assert.Equal(3, second.Total);
+
+        // Past the last page is empty, and still says how many there are.
+        var past = await browser.GetFromJsonAsync<OperatorDispatchPage>(
+            "operator/dispatches?search=Paged&pageSize=2&page=9");
+        Assert.Empty(past!.Items);
+        Assert.Equal(3, past.Total);
 
         var none = await browser.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?search=Paged&state=held");
         Assert.Empty(none!.Items);
+        Assert.Equal(0, none.Total);
     }
 
     [Fact]
