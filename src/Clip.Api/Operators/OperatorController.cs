@@ -34,7 +34,7 @@ public sealed class OperatorController(
 {
     private const int MaxTake = 200;
 
-    /// <summary>Rows in a page of dispatches when the caller names no size. The web app's too.</summary>
+    /// <summary>Rows in a page when the caller names no size. The web app's too.</summary>
     private const int DefaultPageSize = 25;
 
     /// <summary>Dispatches, newest first: every client's, or a manager's own clients'.</summary>
@@ -61,10 +61,13 @@ public sealed class OperatorController(
             client,
             search,
             Math.Max(1, page),
-            pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxTake),
+            PageSize(pageSize),
             Within(),
             cancellationToken));
     }
+
+    /// <summary>The size asked for, or the default when none or nonsense is asked; never past 200.</summary>
+    private static int PageSize(int asked) => asked < 1 ? DefaultPageSize : Math.Min(asked, MaxTake);
 
     [HttpGet("operator/dispatches/{dispatchId:guid}")]
     [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
@@ -79,13 +82,13 @@ public sealed class OperatorController(
     /// <param name="dispatchId">The dispatch.</param>
     /// <param name="status">Only deliveries in this status.</param>
     /// <param name="address">Text in the recipient's address.</param>
-    /// <param name="after">The <c>next</c> of the page before.</param>
-    /// <param name="take">How many to return, up to 200.</param>
+    /// <param name="page">1-based. Below 1 is read as the first page.</param>
+    /// <param name="pageSize">How many to a page, up to 200.</param>
     [HttpGet("operator/dispatches/{dispatchId:guid}/deliveries")]
     [ProducesResponseType(typeof(OperatorDeliveryPage), StatusCodes.Status200OK)]
     public async Task<IActionResult> Deliveries(
         Guid dispatchId, [FromQuery] string? status, [FromQuery] string? address,
-        [FromQuery] long? after, [FromQuery] int take = 50,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
         if (!string.IsNullOrWhiteSpace(status) && !DeliveryStatus.All.Contains(status.Trim()))
@@ -97,10 +100,10 @@ public sealed class OperatorController(
         if (!await SeesDispatch(dispatchId, cancellationToken))
             return NoSuchDispatch();
 
-        var page = await reader.ListDeliveriesAsync(
-            dispatchId, status, address, after, Math.Clamp(take, 1, MaxTake), cancellationToken);
+        var deliveries = await reader.ListDeliveriesAsync(
+            dispatchId, status, address, Math.Max(1, page), PageSize(pageSize), cancellationToken);
 
-        return page is null ? NoSuchDispatch() : Ok(page);
+        return deliveries is null ? NoSuchDispatch() : Ok(deliveries);
     }
 
     /// <summary>What the courier reported about one delivery, newest first.</summary>

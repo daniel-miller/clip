@@ -105,7 +105,13 @@ public sealed class OperatorDeliveryPage
 {
     public List<OperatorDelivery> Items { get; set; } = [];
 
-    public long? Next { get; set; }
+    /// <summary>How many of the dispatch's deliveries match, across every page.</summary>
+    public int Total { get; set; }
+
+    /// <summary>The 1-based page these are.</summary>
+    public int Page { get; set; }
+
+    public int PageSize { get; set; }
 }
 
 public sealed class OperatorEvent
@@ -204,8 +210,14 @@ public interface IOperatorReader
     Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default);
 
     /// <summary>One page of a dispatch's deliveries, or null when there is no such dispatch.</summary>
+    /// <param name="dispatchId">The dispatch.</param>
+    /// <param name="status">Only deliveries in this status.</param>
+    /// <param name="address">Text in the recipient's address.</param>
+    /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
+    /// <param name="pageSize">How many to a page.</param>
+    /// <param name="ct">Cancels the read.</param>
     Task<OperatorDeliveryPage?> ListDeliveriesAsync(
-        Guid dispatchId, string? status, string? address, long? after, int take,
+        Guid dispatchId, string? status, string? address, int page, int pageSize,
         CancellationToken ct = default);
 
     /// <summary>What the courier reported about one delivery, newest first.</summary>
@@ -292,6 +304,8 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         where d.dispatch_id = @dispatchId;
         """;
 
+    // In the order the client submitted them, a numbered page at a time. The number is unique, so
+    // the order is total and no row falls between two pages.
     private const string ListDeliveriesSql = """
         select
             delivery_id                  as DeliveryId,
@@ -307,13 +321,23 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             delivery_settled_at          as SettledAt,
             delivery_updated_at          as UpdatedAt
         from public.delivery
+        """ + DeliveryFilter + """
+
+        order by delivery_number
+        limit @take offset @skip;
+        """;
+
+    private const string DeliveryFilter = """
+
         where dispatch_id = @dispatchId
-          and (@after::bigint is null or delivery_number > @after)
           and (@status::text is null or delivery_status = @status)
           and (@address::text is null or delivery_address ilike @address)
-        order by delivery_number
-        limit @take;
         """;
+
+    private const string CountDeliveriesSql = """
+        select count(*)::int
+        from public.delivery
+        """ + DeliveryFilter + ";";
 
     private const string ListEventsSql = """
         select
@@ -444,7 +468,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
     }
 
     public async Task<OperatorDeliveryPage?> ListDeliveriesAsync(
-        Guid dispatchId, string? status, string? address, long? after, int take,
+        Guid dispatchId, string? status, string? address, int page, int pageSize,
         CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -456,17 +480,30 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         if (!exists)
             return null;
 
-        var rows = (await connection.QueryAsync<OperatorDelivery>(new CommandDefinition(
+        var filter = new { dispatchId, status = Blank(status), address = Contains(address) };
+
+        var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            CountDeliveriesSql, filter, cancellationToken: ct));
+
+        var rows = await connection.QueryAsync<OperatorDelivery>(new CommandDefinition(
             ListDeliveriesSql,
-            new { dispatchId, status = Blank(status), address = Contains(address), after, take = take + 1 },
-            cancellationToken: ct))).AsList();
+            new
+            {
+                filter.dispatchId,
+                filter.status,
+                filter.address,
+                skip = (page - 1) * pageSize,
+                take = pageSize
+            },
+            cancellationToken: ct));
 
-        var page = new OperatorDeliveryPage { Items = rows.Take(take).ToList() };
-
-        if (rows.Count > take)
-            page.Next = page.Items[^1].Number;
-
-        return page;
+        return new OperatorDeliveryPage
+        {
+            Items = [.. rows],
+            Total = total,
+            Page = page,
+            PageSize = pageSize
+        };
     }
 
     public async Task<IReadOnlyList<OperatorEvent>> ListEventsAsync(

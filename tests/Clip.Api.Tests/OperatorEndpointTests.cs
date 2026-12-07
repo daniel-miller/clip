@@ -292,6 +292,35 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     }
 
     [Fact]
+    public async Task A_dispatch_s_deliveries_are_read_in_order_a_numbered_page_at_a_time()
+    {
+        if (NoDatabase) return;
+        var dispatch = await Submit("deliveries-paged", "Deliveries by the page", recipients: 3);
+        var browser = await SignedIn();
+        var url = $"operator/dispatches/{dispatch.DispatchId}/deliveries";
+
+        var first = await browser.GetFromJsonAsync<OperatorDeliveryPage>($"{url}?pageSize=2");
+        Assert.Equal(["person1@example.org", "person2@example.org"], first!.Items.Select(x => x.Address));
+        Assert.Equal(3, first.Total);
+        Assert.Equal(1, first.Page);
+        Assert.Equal(2, first.PageSize);
+
+        var second = await browser.GetFromJsonAsync<OperatorDeliveryPage>($"{url}?pageSize=2&page=2");
+        Assert.Equal(["person3@example.org"], second!.Items.Select(x => x.Address));
+        Assert.Equal(3, second.Total);
+
+        // Past the last page is empty, and still says how many there are.
+        var past = await browser.GetFromJsonAsync<OperatorDeliveryPage>($"{url}?pageSize=2&page=9");
+        Assert.Empty(past!.Items);
+        Assert.Equal(3, past.Total);
+
+        // The total is of what the filter keeps, not of the whole dispatch.
+        var filtered = await browser.GetFromJsonAsync<OperatorDeliveryPage>($"{url}?address=person3");
+        Assert.Equal("person3@example.org", Assert.Single(filtered!.Items).Address);
+        Assert.Equal(1, filtered.Total);
+    }
+
+    [Fact]
     public async Task An_unknown_state_or_dispatch_is_refused()
     {
         if (NoDatabase) return;
@@ -428,7 +457,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         return browser;
     }
 
-    private async Task<DispatchResponse> Submit(string name, string label)
+    private async Task<DispatchResponse> Submit(string name, string label, int recipients = 2)
     {
         name = "operator-" + name;
 
@@ -436,8 +465,11 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         request.Label = label;
         request.Recipients =
         [
-            new RecipientRequest { DeliveryId = TestIds.Delivery(name, 1), To = "person1@example.org" },
-            new RecipientRequest { DeliveryId = TestIds.Delivery(name, 2), To = "person2@example.org" }
+            .. Enumerable.Range(1, recipients).Select(n => new RecipientRequest
+            {
+                DeliveryId = TestIds.Delivery(name, n),
+                To = $"person{n}@example.org"
+            })
         ];
 
         var client = _app!.CreateClient();
