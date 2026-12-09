@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -6,11 +7,12 @@ export function NotFoundPage() {
   return (
     <PageContainer width="narrow">
       <PageHeader title="Page not found" subtitle="Nothing lives at this address" />
-      <p className="text-sm">
-        <Link to="/" className="text-link hover:underline">
-          Go to the dispatches.
+      <Button asChild variant="outline">
+        <Link to="/">
+          <i className="fa-sharp fa-regular fa-arrow-left" aria-hidden="true" />
+          Back to dispatches
         </Link>
-      </p>
+      </Button>
     </PageContainer>
   );
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { GroupCard } from "@/components/GroupCard";
-import { PageError, PageLoading } from "@/components/PageState";
+import { PageFailed, PageSkeleton } from "@/components/PageState";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { api } from "@/lib/api";
@@ -37,14 +37,18 @@ export function SystemPage() {
   if (about.isPending)
     return (
       <PageContainer>
-        <PageLoading rows={8} />
+        <PageSkeleton />
       </PageContainer>
     );
 
   if (about.isError)
     return (
       <PageContainer>
-        <PageError error={about.error} />
+        <PageFailed
+          title="Couldn't load the system details"
+          error={about.error}
+          onRetry={() => void about.refetch()}
+        />
       </PageContainer>
     );
 

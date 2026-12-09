@@ -199,7 +199,7 @@ export function DispatchesPage() {
           </div>
         ) : dispatches.isError ? (
           <div className="p-4">
-            <PageError error={dispatches.error} />
+            <PageError error={dispatches.error} onRetry={() => void dispatches.refetch()} />
           </div>
         ) : total === 0 ? (
           <SearchEmpty

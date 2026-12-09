@@ -8,7 +8,13 @@ import { BackLink } from "@/components/BackLink";
 import { DeliverySheet } from "@/components/DeliverySheet";
 import { DispatchActions } from "@/components/DispatchActions";
 import { GroupCard, type GroupField } from "@/components/GroupCard";
-import { PageError, PageLoading } from "@/components/PageState";
+import {
+  PageError,
+  PageFailed,
+  PageLoading,
+  PageSkeleton,
+  RecordNotFound,
+} from "@/components/PageState";
 import {
   FilterChips,
   GridBody,
@@ -27,7 +33,7 @@ import {
 import { StateBadge, StatusBadge } from "@/components/StatusBadge";
 import { SystemIdentifiers } from "@/components/SystemIdentifiers";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { api, withQuery } from "@/lib/api";
+import { api, isNotFound, withQuery } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/controls";
 import { formatAbsolute, formatDate, formatRelative } from "@/lib/dates";
 import { canSend, count, plural, statusText } from "@/lib/status";
@@ -168,7 +174,7 @@ function Deliveries({ dispatch }: { dispatch: Dispatch }) {
           </div>
         ) : deliveries.isError ? (
           <div className="p-4">
-            <PageError error={deliveries.error} />
+            <PageError error={deliveries.error} onRetry={() => void deliveries.refetch()} />
           </div>
         ) : total === 0 ? (
           <SearchEmpty
@@ -276,15 +282,26 @@ export function DispatchPage() {
   if (dispatch.isPending)
     return (
       <PageContainer width="full" className="max-w-[1100px]">
-        <PageLoading />
+        <PageSkeleton />
       </PageContainer>
     );
 
   if (dispatch.isError)
     return (
       <PageContainer width="full" className="max-w-[1100px]">
-        <BackLink to="/">Dispatches</BackLink>
-        <PageError error={dispatch.error} />
+        {isNotFound(dispatch.error) ? (
+          <RecordNotFound title="Dispatch not found" back={<BackLink to="/">Dispatches</BackLink>}>
+            No dispatch has the id <span className="font-mono">{dispatchId}</span>, or it belongs to
+            a client you don't manage.
+          </RecordNotFound>
+        ) : (
+          <PageFailed
+            title="Couldn't load the dispatch"
+            back={<BackLink to="/">Dispatches</BackLink>}
+            error={dispatch.error}
+            onRetry={() => void dispatch.refetch()}
+          />
+        )}
       </PageContainer>
     );
 

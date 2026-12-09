@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { HelpMenu } from "@/components/HelpMenu";
 import { UserMenu } from "@/components/UserMenu";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageError, PageLoading } from "@/components/PageState";
+import { PageFailed, PageLoading } from "@/components/PageState";
 import { NotFoundPage } from "@/routes/NotFoundPage";
 import { useSession } from "@/hooks/useSession";
 import { api, signInUrl } from "@/lib/api";
@@ -187,7 +187,11 @@ export function Shell() {
   if (session.isError)
     return (
       <PageContainer>
-        <PageError error={session.error} />
+        <PageFailed
+          title="Couldn't check your sign-in"
+          error={session.error}
+          onRetry={() => void session.refetch()}
+        />
       </PageContainer>
     );
 

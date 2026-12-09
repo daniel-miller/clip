@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router";
+import { RouteError } from "./components/PageState";
 import { OperatorOnly, Shell } from "./components/Shell";
 import { ClientPage } from "./routes/ClientPage";
 import { ClientsPage } from "./routes/ClientsPage";
@@ -13,43 +14,51 @@ export const router = createBrowserRouter([
   {
     path: "/",
     element: <Shell />,
+    // A page that throws is caught twice over. The inner boundary keeps the sidebar and shows the
+    // error where the page would have been; the outer one catches the shell itself.
+    errorElement: <RouteError />,
     children: [
-      { index: true, element: <DispatchesPage /> },
-      { path: "dispatches/:dispatchId", element: <DispatchPage /> },
       {
-        path: "shredded",
-        element: (
-          <OperatorOnly>
-            <ShreddedPage />
-          </OperatorOnly>
-        ),
+        errorElement: <RouteError />,
+        children: [
+          { index: true, element: <DispatchesPage /> },
+          { path: "dispatches/:dispatchId", element: <DispatchPage /> },
+          {
+            path: "shredded",
+            element: (
+              <OperatorOnly>
+                <ShreddedPage />
+              </OperatorOnly>
+            ),
+          },
+          { path: "clients", element: <ClientsPage /> },
+          {
+            path: "clients/:handle",
+            element: (
+              <OperatorOnly>
+                <ClientPage />
+              </OperatorOnly>
+            ),
+          },
+          {
+            path: "couriers",
+            element: (
+              <OperatorOnly>
+                <CouriersPage />
+              </OperatorOnly>
+            ),
+          },
+          {
+            path: "about",
+            element: (
+              <OperatorOnly>
+                <SystemPage />
+              </OperatorOnly>
+            ),
+          },
+          { path: "*", element: <NotFoundPage /> },
+        ],
       },
-      { path: "clients", element: <ClientsPage /> },
-      {
-        path: "clients/:handle",
-        element: (
-          <OperatorOnly>
-            <ClientPage />
-          </OperatorOnly>
-        ),
-      },
-      {
-        path: "couriers",
-        element: (
-          <OperatorOnly>
-            <CouriersPage />
-          </OperatorOnly>
-        ),
-      },
-      {
-        path: "about",
-        element: (
-          <OperatorOnly>
-            <SystemPage />
-          </OperatorOnly>
-        ),
-      },
-      { path: "*", element: <NotFoundPage /> },
     ],
   },
 ]);

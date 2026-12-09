@@ -17,7 +17,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { BackLink } from "@/components/BackLink";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GroupCard } from "@/components/GroupCard";
-import { PageError, PageLoading } from "@/components/PageState";
+import {
+  PageError,
+  PageFailed,
+  PageLoading,
+  PageSkeleton,
+  RecordNotFound,
+} from "@/components/PageState";
 import {
   GridBody,
   GridHeader,
@@ -78,19 +84,30 @@ export function ClientPage() {
   if (clients.isPending)
     return (
       <PageContainer width="full" className="max-w-[1100px]">
-        <PageLoading />
+        <PageSkeleton />
       </PageContainer>
     );
 
-  const client = clients.data?.find((c) => c.handle === handle);
+  if (clients.isError)
+    return (
+      <PageContainer width="full" className="max-w-[1100px]">
+        <PageFailed
+          title="Couldn't load the client"
+          back={<BackLink to="/clients">Clients</BackLink>}
+          error={clients.error}
+          onRetry={() => void clients.refetch()}
+        />
+      </PageContainer>
+    );
+
+  const client = clients.data.find((c) => c.handle === handle);
 
   if (!client)
     return (
       <PageContainer width="full" className="max-w-[1100px]">
-        <BackLink to="/clients">Clients</BackLink>
-        <PageError
-          error={clients.error ?? new Error(`There is no client with the handle ${handle}.`)}
-        />
+        <RecordNotFound title="Client not found" back={<BackLink to="/clients">Clients</BackLink>}>
+          No client has the handle <span className="font-mono">{handle}</span>.
+        </RecordNotFound>
       </PageContainer>
     );
 
@@ -161,7 +178,7 @@ export function ClientPage() {
         {keys.isPending ? (
           <PageLoading rows={3} />
         ) : keys.isError ? (
-          <PageError error={keys.error} />
+          <PageError error={keys.error} onRetry={() => void keys.refetch()} />
         ) : (
           <SearchCard>
             {keys.data.length === 0 ? (

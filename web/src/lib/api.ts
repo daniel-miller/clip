@@ -27,6 +27,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether a failed call was the server saying it has no such record. */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
 /**
  * The reason to show a person for a failed call. The status text names the failure without
  * explaining it; the problem body's detail does.

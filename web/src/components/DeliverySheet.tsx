@@ -29,7 +29,8 @@ function MessageSection({ deliveryId }: { deliveryId: string }) {
   });
 
   if (message.isPending) return <PageLoading rows={3} />;
-  if (message.isError) return <PageError error={message.error} />;
+  if (message.isError)
+    return <PageError error={message.error} onRetry={() => void message.refetch()} />;
 
   const m = message.data;
 
@@ -70,7 +71,8 @@ function EventsSection({ deliveryId }: { deliveryId: string }) {
   });
 
   if (events.isPending) return <PageLoading rows={2} />;
-  if (events.isError) return <PageError error={events.error} />;
+  if (events.isError)
+    return <PageError error={events.error} onRetry={() => void events.refetch()} />;
 
   if (events.data.length === 0)
     return <p className="text-muted-foreground text-sm">The courier has reported nothing yet</p>;

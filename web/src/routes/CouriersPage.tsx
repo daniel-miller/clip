@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { GroupCard } from "@/components/GroupCard";
-import { PageError, PageLoading } from "@/components/PageState";
+import { PageFailed, PageSkeleton } from "@/components/PageState";
 import { api } from "@/lib/api";
 import type { Couriers } from "@/lib/types";
 
@@ -31,14 +31,18 @@ export function CouriersPage() {
   if (couriers.isPending)
     return (
       <PageContainer>
-        <PageLoading rows={4} />
+        <PageSkeleton />
       </PageContainer>
     );
 
   if (couriers.isError)
     return (
       <PageContainer>
-        <PageError error={couriers.error} />
+        <PageFailed
+          title="Couldn't load the couriers"
+          error={couriers.error}
+          onRetry={() => void couriers.refetch()}
+        />
       </PageContainer>
     );
 

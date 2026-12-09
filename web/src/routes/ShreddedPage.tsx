@@ -60,7 +60,7 @@ function ShreddedSheet({
             {file.isPending ? (
               <PageLoading rows={4} />
             ) : file.isError ? (
-              <PageError error={file.error} />
+              <PageError error={file.error} onRetry={() => void file.refetch()} />
             ) : (
               <MessageFrame
                 html={file.data.html}
@@ -113,7 +113,7 @@ export function ShreddedPage() {
           </div>
         ) : shredded.isError ? (
           <div className="p-4">
-            <PageError error={shredded.error} />
+            <PageError error={shredded.error} onRetry={() => void shredded.refetch()} />
           </div>
         ) : total === 0 ? (
           <SearchEmpty message="Nothing has been shredded" />

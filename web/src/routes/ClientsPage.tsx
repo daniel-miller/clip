@@ -61,7 +61,7 @@ export function ClientsPage() {
           </div>
         ) : clients.isError ? (
           <div className="p-4">
-            <PageError error={clients.error} />
+            <PageError error={clients.error} onRetry={() => void clients.refetch()} />
           </div>
         ) : total === 0 ? (
           <SearchEmpty message="No client has been added yet" />
