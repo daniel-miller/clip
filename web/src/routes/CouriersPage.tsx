@@ -22,6 +22,18 @@ function Listed({ values, none }: { values: string[]; none: string }) {
   ));
 }
 
+/** Each client's tag that goes past the allow-list, one to a line, or a quiet word when none. */
+function Rules({ rules }: { rules: Couriers["alwaysDeliver"] }) {
+  if (rules.length === 0) return <span className="text-muted-foreground font-normal">none</span>;
+
+  return rules.map((rule) => (
+    <span key={`${rule.client} ${rule.tag}`} className="block">
+      <span className="font-mono">{rule.client}</span> tagged{" "}
+      <span className="font-mono">{rule.tag}</span>
+    </span>
+  ));
+}
+
 export function CouriersPage() {
   const couriers = useQuery({
     queryKey: ["couriers"],
@@ -103,10 +115,14 @@ export function CouriersPage() {
               label: "Mail reaches",
               value: <Listed values={c.allowedRecipients} none="everyone" />,
             },
+            // A rule only matters while there is a list for it to get past.
+            ...(limited
+              ? [{ label: "Always delivered", value: <Rules rules={c.alwaysDeliver} /> }]
+              : []),
           ]}
           note={
             limited
-              ? "Mail really reaches only these addresses and domains. Mail to anyone else is shredded."
+              ? "Mail really reaches only these addresses and domains, and mail to anyone else is shredded. The exception is a dispatch of one message whose client and tag are always delivered."
               : "No list is set, so mail reaches everyone it is addressed to."
           }
         />
