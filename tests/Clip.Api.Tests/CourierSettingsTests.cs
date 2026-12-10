@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Clip.Api.Mail;
 
 namespace Clip.Api.Tests;
@@ -34,6 +36,25 @@ public sealed class CourierSettingsTests
         Assert.Equal(
             "Clip:Couriers:AlwaysDeliver:1 needs both a Client and a Tag.",
             Assert.Single(settings.Problems()));
+    }
+
+    [Fact]
+    public void The_committed_settings_declare_every_courier_setting_for_octopus_to_fill()
+    {
+        // Octopus writes a server's settings only into keys this file declares, so a setting
+        // missing from it cannot be set on a server at all.
+        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var options = new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true
+        };
+        using var file = JsonDocument.Parse(File.ReadAllText(path), options);
+        var couriers = file.RootElement.GetProperty("Clip").GetProperty("Couriers");
+
+        foreach (var property in typeof(CourierSettings).GetProperties().Where(x => x.CanWrite))
+            Assert.True(
+                couriers.TryGetProperty(property.Name, out _),
+                $"config/appsettings.json does not declare Clip:Couriers:{property.Name}.");
     }
 
     [Fact]
