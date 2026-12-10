@@ -242,9 +242,7 @@ function StatusTally({ dispatch }: { dispatch: Dispatch }) {
   return (
     <Card className="overflow-hidden">
       <div className="border-border bg-muted/30 border-b px-4 py-2.5">
-        <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-          Where they stand
-        </h3>
+        <h3 className="lm-eyebrow">Where they stand</h3>
       </div>
       <div className="px-4 py-1">
         {present.length === 0 ? (

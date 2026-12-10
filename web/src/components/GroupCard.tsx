@@ -26,9 +26,7 @@ export function GroupCard({
   return (
     <Card className="overflow-hidden">
       <div className="border-border bg-muted/30 border-b px-4 py-2.5">
-        <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-          {title}
-        </h3>
+        <h3 className="lm-eyebrow">{title}</h3>
       </div>
       <div className="px-4 pt-1 pb-3">
         <dl>
