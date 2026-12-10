@@ -4,10 +4,17 @@
  * What stays with the page: its columns, its filters, and its query. What lives here: how a
  * toolbar, a grid, an empty state, and a pager look, so the lists cannot drift apart.
  */
-import { Children, useEffect, useState, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import { CONTROL_CLASS } from "@/lib/controls";
 
@@ -67,10 +74,40 @@ export function SearchInput({
 }
 
 /**
- * A native select with our own caret. Browsers each paint the native indicator at a different
- * inset, ignoring padding, so it is turned off and a chevron drawn at the same offset the search
- * magnifier uses. The width constraint belongs on the wrapper, because the wrapper is what the
- * toolbar lays out.
+ * Radix refuses an item whose value is the empty string, and "" is how every filter here says "no
+ * filter", so the empty value travels through the Select as this token and is turned back on the
+ * way out. The page never sees it.
+ */
+const NO_FILTER = "__all__";
+
+interface SelectOption {
+  value: string;
+  label: ReactNode;
+  disabled?: boolean;
+}
+
+/** The `<option>` elements among a SelectControl's children, through fragments and lists. */
+function optionsOf(children: ReactNode): SelectOption[] {
+  return Children.toArray(children).flatMap((child): SelectOption[] => {
+    if (!isValidElement<{ value?: unknown; children?: ReactNode; disabled?: boolean }>(child))
+      return [];
+    if (child.type === Fragment) return optionsOf(child.props.children);
+    if (child.type !== "option") return [];
+    return [
+      {
+        value: String(child.props.value ?? ""),
+        label: child.props.children,
+        disabled: child.props.disabled,
+      },
+    ];
+  });
+}
+
+/**
+ * A toolbar select: Loom's Select, sized like the search box beside it.
+ *
+ * It takes `<option>` children, so a page lists its choices as plain markup. The width constraint
+ * belongs on `className`, because the trigger is what the toolbar lays out.
  */
 export function SelectControl({
   value,
@@ -86,20 +123,25 @@ export function SelectControl({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("relative", className)}>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        className={cn(CONTROL_CLASS, "w-full appearance-none pr-9")}
-      >
-        {children}
-      </select>
-      <i
-        className="fa-sharp fa-regular fa-chevron-down text-muted-foreground pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs"
-        aria-hidden="true"
-      />
-    </div>
+    <Select
+      value={value === "" ? NO_FILTER : value}
+      onValueChange={(next) => onChange(next === NO_FILTER ? "" : next)}
+    >
+      <SelectTrigger aria-label={label} className={cn(CONTROL_CLASS, "w-auto", className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {optionsOf(children).map((option) => (
+          <SelectItem
+            key={option.value}
+            value={option.value === "" ? NO_FILTER : option.value}
+            disabled={option.disabled}
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -128,9 +170,7 @@ export function FilterChips({
 
   return (
     <div className="border-border bg-muted/40 flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
-      <span className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-        Filters
-      </span>
+      <span className="lm-eyebrow">Filters</span>
       {chips.map((chip) => (
         <button
           key={chip.key}
@@ -162,7 +202,7 @@ export function FilterChips({
 export function GridScroller({ minWidth, children }: { minWidth: number; children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full table-fixed border-collapse tabular-nums" style={{ minWidth }}>
+      <table className="w-full table-fixed border-collapse" style={{ minWidth }}>
         {children}
       </table>
     </div>
@@ -190,14 +230,14 @@ export function GridHeader({ columns }: { columns: GridColumn[] }) {
           <col key={c.key} style={c.width ? { width: c.width } : undefined} />
         ))}
       </colgroup>
-      <thead className="border-border bg-muted/40 text-muted-foreground border-b text-xs font-semibold tracking-wider uppercase">
+      <thead className="border-border bg-muted/40 text-muted-foreground border-b text-sm font-medium">
         <tr>
           {columns.map((column) => (
             <th
               key={column.key}
               scope="col"
               className={cn(
-                "h-10 px-4 font-semibold",
+                "h-10 px-4 font-medium",
                 column.align === "end"
                   ? "text-right"
                   : column.align === "center"

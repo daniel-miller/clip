@@ -25,6 +25,18 @@
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.4rem;
 
+  /* Secondary text in dense tables and lists: a cell's second line, a muted note. 12px to 15px is
+     too big a jump there, and apps kept filling it with 13px and 14px one-offs. */
+  --text-sm-minus: 0.8125rem;
+  --text-sm-minus--line-height: 1.125rem;
+
+  /* The display step, for a stat value. A page's single hero figure may go bigger; nothing else
+     does. */
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
+  --text-display--font-weight: 600;
+  --text-display--letter-spacing: -0.025em;
+
   /* The font-mono utility must resolve to Geist Mono, the identifier face. Without this token
      Tailwind falls back to a generic ui-monospace stack. */
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -62,7 +74,14 @@
 
   --color-success: oklch(0.72 0.18 152);
   --color-warning: oklch(0.79 0.16 78);
+  /* Warning as text, or as a mark that must read against a white card: --color-warning is a
+     fill colour and sits near 2:1 on white, so a figure, label or meter drawn in it fails. This
+     one is about 5:1 on white. */
+  --color-warning-strong: oklch(0.553 0.174 38);
   --color-danger: oklch(0.63 0.22 27);
+  /* Danger as text, for the same reason: a red label on its own 15 percent tint, such as a
+     destructive badge, sits near 3:1. This one is about 6:1 on white and 5:1 on that tint. */
+  --color-danger-strong: oklch(0.505 0.213 27.5);
 
   /* Live's environment colour, hueless on purpose: production is the ordinary place to be, and
      the ramp spends its colour saying "you are not in production". Inverts by theme because a
@@ -91,9 +110,18 @@
 
   --color-success: oklch(0.75 0.17 152);
   --color-warning: oklch(0.83 0.17 82);
+  --color-warning-strong: oklch(0.758 0.159 56);
   --color-danger: oklch(0.68 0.22 27);
+  --color-danger-strong: oklch(0.704 0.191 22.2);
 
   --color-env-live: oklch(0.75 0.015 265);
+}
+
+/* The section eyebrow, a small uppercase label over a region or a group of fields. SectionLabel
+   renders it; any other element may take the class. Sidebar group labels are their own, quieter
+   style (font-medium, tracking-wide, muted at 70%) because they label navigation, not content. */
+@utility lm-eyebrow {
+  @apply text-muted-foreground text-xs font-semibold tracking-wider uppercase;
 }
 
 html,
@@ -118,7 +146,10 @@ body {
     sans-serif
   );
   font-size: 16px;
-  font-feature-settings: "tnum", "cv11";
+  /* cv11 is Inter's single-storey a. No tnum here: in Inter it also swaps the hyphen for a tabular
+     one about 40% wider, so every "sign-in" and ISO date in body text spreads out. Numbers that
+     must line up take tabular-nums on their own element. */
+  font-feature-settings: "cv11";
 }
 
 code,

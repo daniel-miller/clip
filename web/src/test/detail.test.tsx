@@ -115,7 +115,8 @@ describe("DispatchPage", () => {
     const asked = serve();
     show();
 
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "failed");
+    await user.click(await screen.findByRole("combobox", { name: "Status" }));
+    await user.click(await screen.findByRole("option", { name: "Failed" }));
 
     await waitFor(() => expect(asked.at(-1)?.get("status")).toBe("failed"));
     const last = asked.at(-1)!;
