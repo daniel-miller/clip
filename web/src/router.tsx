@@ -4,6 +4,7 @@ import { OperatorOnly, Shell } from "./components/Shell";
 import { ClientPage } from "./routes/ClientPage";
 import { ClientsPage } from "./routes/ClientsPage";
 import { CouriersPage } from "./routes/CouriersPage";
+import { DashboardPage } from "./routes/DashboardPage";
 import { DispatchPage } from "./routes/DispatchPage";
 import { DispatchesPage } from "./routes/DispatchesPage";
 import { NotFoundPage } from "./routes/NotFoundPage";
@@ -21,7 +22,8 @@ export const router = createBrowserRouter([
       {
         errorElement: <RouteError />,
         children: [
-          { index: true, element: <DispatchesPage /> },
+          { index: true, element: <DashboardPage /> },
+          { path: "dispatches", element: <DispatchesPage /> },
           { path: "dispatches/:dispatchId", element: <DispatchPage /> },
           {
             path: "shredded",

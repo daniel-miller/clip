@@ -136,6 +136,37 @@ export interface Client {
   dispatches: number;
 }
 
+/**
+ * The home page. The window counts belong to the dispatches submitted in the last `days` days;
+ * the rest are true now, however old the dispatch they belong to.
+ */
+export interface Dashboard {
+  asOf: string;
+  days: number;
+  dispatches: number;
+  /** One per recipient, in the window's dispatches. */
+  messages: number;
+  deliveries: Partial<Record<DeliveryStatus, number>>;
+  held: number;
+  open: number;
+  /** Messages of sealed, unpaused dispatches not yet handed to the courier, scheduled ones too. */
+  waiting: number;
+  /** When the longest-waiting message that is already due became due. Null when none is. */
+  oldestDueAt: string | null;
+  lastSentAt: string | null;
+  /** The clients that submitted mail in the window, most recent first. */
+  clients: DashboardClient[];
+}
+
+export interface DashboardClient {
+  handle: string;
+  name: string;
+  dispatches: number;
+  messages: number;
+  deliveries: Partial<Record<DeliveryStatus, number>>;
+  lastSubmittedAt: string;
+}
+
 /** One of a client's keys. The secret is never sent after the key is issued. */
 export interface ClientKey {
   prefix: string;

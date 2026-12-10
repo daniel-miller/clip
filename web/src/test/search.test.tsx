@@ -105,7 +105,7 @@ describe("DispatchesPage", () => {
 
   it("chips each filter in the address, and asks for the first page of 25", async () => {
     const asked = serve();
-    show("/?state=held&client=mailer");
+    show("/dispatches?state=held&client=mailer");
 
     expect(await screen.findByRole("button", { name: /Held/ })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Mailer/ })).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe("DispatchesPage", () => {
   it("removes one filter with its chip and leaves the other", async () => {
     const user = userEvent.setup();
     serve();
-    show("/?state=held&client=mailer&page=3");
+    show("/dispatches?state=held&client=mailer&page=3");
 
     await user.click(await screen.findByRole("button", { name: /Held/ }));
 
@@ -132,7 +132,7 @@ describe("DispatchesPage", () => {
   it("clears every filter at once", async () => {
     const user = userEvent.setup();
     serve();
-    show("/?state=held&client=mailer&search=invoice");
+    show("/dispatches?state=held&client=mailer&search=invoice");
 
     await user.click(await screen.findByRole("button", { name: "Clear all" }));
 
@@ -142,7 +142,7 @@ describe("DispatchesPage", () => {
 
   it("says a filtered empty list is filtered, and offers the way back", async () => {
     serve();
-    show("/?state=held");
+    show("/dispatches?state=held");
 
     expect(await screen.findByText("No dispatch matches these filters")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Clear all" })).toHaveLength(2);

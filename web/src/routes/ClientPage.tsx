@@ -161,7 +161,7 @@ export function ClientPage() {
               label: "Dispatches",
               value: (
                 <Link
-                  to={`/?client=${encodeURIComponent(client.handle)}`}
+                  to={`/dispatches?client=${encodeURIComponent(client.handle)}`}
                   className="text-link hover:underline"
                 >
                   {count(client.dispatches)}

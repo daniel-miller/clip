@@ -288,14 +288,17 @@ export function DispatchPage() {
     return (
       <PageContainer width="full" className="max-w-[1100px]">
         {isNotFound(dispatch.error) ? (
-          <RecordNotFound title="Dispatch not found" back={<BackLink to="/">Dispatches</BackLink>}>
+          <RecordNotFound
+            title="Dispatch not found"
+            back={<BackLink to="/dispatches">Dispatches</BackLink>}
+          >
             No dispatch has the id <span className="font-mono">{dispatchId}</span>, or it belongs to
             a client you don't manage.
           </RecordNotFound>
         ) : (
           <PageFailed
             title="Couldn't load the dispatch"
-            back={<BackLink to="/">Dispatches</BackLink>}
+            back={<BackLink to="/dispatches">Dispatches</BackLink>}
             error={dispatch.error}
             onRetry={() => void dispatch.refetch()}
           />
@@ -308,7 +311,7 @@ export function DispatchPage() {
   return (
     <PageContainer width="full" className="max-w-[1100px]">
       <div className="space-y-1.5">
-        <BackLink to="/">Dispatches</BackLink>
+        <BackLink to="/dispatches">Dispatches</BackLink>
         <PageHeader
           title={
             <span className="flex flex-wrap items-center gap-2">

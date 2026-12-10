@@ -27,12 +27,21 @@ import type { Session, SignInCompany } from "@/lib/types";
 
 // Shredded mail and the couriers are the deployment's own, so only an operator is shown them.
 // A manager is shown their client's mail and the client itself.
+// The dashboard matches its own address only, or it would be lit on every page. The dispatch list
+// stays lit on a dispatch's own page, which sits under it.
 const allPages = [
   {
     to: "/",
+    label: "Dashboard",
+    icon: "fa-sharp fa-regular fa-gauge",
+    end: true,
+    operatorOnly: false,
+  },
+  {
+    to: "/dispatches",
     label: "Dispatches",
     icon: "fa-sharp fa-regular fa-paper-plane",
-    end: true,
+    end: false,
     operatorOnly: false,
   },
   {

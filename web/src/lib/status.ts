@@ -1,4 +1,4 @@
-import type { DeliveryStatus, Dispatch, DispatchState } from "./types";
+import type { Dashboard, DeliveryStatus, Dispatch, DispatchState } from "./types";
 
 export type Tone = "default" | "secondary" | "outline" | "success" | "warning" | "destructive";
 
@@ -73,4 +73,44 @@ export function plural(n: number, one: string, many: string): string {
  */
 export function canSend(dispatch: Pick<Dispatch, "state" | "sweptAt">): boolean {
   return dispatch.state !== "open" && dispatch.state !== "cancelled" && dispatch.sweptAt === null;
+}
+
+/**
+ * How long a message may sit due before the dashboard says the mail is behind. A running worker
+ * picks up a due message within seconds, so five minutes is a stall rather than a busy moment.
+ */
+const BEHIND_AFTER_MS = 5 * 60 * 1000;
+
+/**
+ * Whether mail is moving, in one word. The first that holds wins. The age of the oldest due message
+ * is measured against the server's clock, not the browser's, so a laptop's clock cannot make the
+ * mail look behind.
+ */
+export function flowOf(dashboard: Pick<Dashboard, "asOf" | "oldestDueAt" | "waiting">): {
+  label: string;
+  tone: Tone;
+  meaning: string;
+} {
+  const dueFor = dashboard.oldestDueAt
+    ? new Date(dashboard.asOf).getTime() - new Date(dashboard.oldestDueAt).getTime()
+    : null;
+
+  if (dueFor !== null && dueFor > BEHIND_AFTER_MS)
+    return {
+      label: "Behind",
+      tone: "destructive",
+      meaning: "A message has been due for more than 5 minutes and has not been sent",
+    };
+
+  if (dueFor !== null)
+    return { label: "Sending", tone: "default", meaning: "Messages are due and going out" };
+
+  if (dashboard.waiting > 0)
+    return {
+      label: "Scheduled",
+      tone: "outline",
+      meaning: "Messages are waiting for a later send time or a retry",
+    };
+
+  return { label: "All sent", tone: "success", meaning: "Nothing is waiting to be sent" };
 }
