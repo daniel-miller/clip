@@ -189,6 +189,7 @@ CREATE TABLE public.delivery (
     delivery_error text,
     delivery_sent_at timestamp with time zone,
     delivery_settled_at timestamp with time zone,
+    delivery_past_allow_list boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_delivery_status CHECK (((delivery_status)::text = ANY ((ARRAY['pending'::character varying, 'sending'::character varying, 'queued'::character varying, 'delivered'::character varying, 'failed'::character varying, 'rejected'::character varying, 'cancelled'::character varying, 'shredded'::character varying])::text[])))
 );
 
@@ -296,6 +297,13 @@ COMMENT ON COLUMN public.delivery.delivery_sent_at IS 'When the courier accepted
 --
 
 COMMENT ON COLUMN public.delivery.delivery_settled_at IS 'When the courier says the message was delivered, or finally was not. Null until it reports, and for a delivery that never reached the courier.';
+
+
+--
+-- Name: COLUMN delivery.delivery_past_allow_list; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.delivery.delivery_past_allow_list IS 'True when the message reached a recipient who is not on the deployment''s allow-list, because Clip:Couriers:AlwaysDeliver names the client and tag of its dispatch.';
 
 
 --

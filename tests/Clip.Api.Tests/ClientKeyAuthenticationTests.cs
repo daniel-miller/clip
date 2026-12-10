@@ -64,6 +64,40 @@ public sealed class ClientKeyAuthenticationTests : IClassFixture<ClipApiFactory>
     }
 
     [Fact]
+    public async Task A_client_is_told_which_of_its_tags_reach_their_recipient_anyway()
+    {
+        var couriers = new CourierSettings
+        {
+            Active = "mailgun",
+            AllowedRecipients = ["@example.org"],
+            AlwaysDeliver =
+            [
+                new AlwaysDeliverRule { Client = "mailer", Tag = " password-reset " },
+                new AlwaysDeliverRule { Client = "learning", Tag = "enrolment" }
+            ]
+        };
+
+        Assert.Equal(["password-reset"], (await Me(couriers)).AlwaysDelivered);
+
+        // With no list every tag reaches everyone, and with the shredder none reaches anybody.
+        couriers.AllowedRecipients = [];
+        Assert.Empty((await Me(couriers)).AlwaysDelivered);
+
+        couriers.AllowedRecipients = ["@example.org"];
+        couriers.Active = "shredder";
+        Assert.Empty((await Me(couriers)).AlwaysDelivered);
+    }
+
+    private async Task<MeResponse> Me(CourierSettings couriers)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "me");
+        request.Headers.Authorization = TestClients.Bearer();
+        var response = await ClientFor(new FakeClientKeyStore(TestClients.Mailer()), couriers).SendAsync(request);
+
+        return (await response.Content.ReadFromJsonAsync<MeResponse>())!;
+    }
+
+    [Fact]
     public async Task No_key_is_refused_as_problem_details()
     {
         var response = await Send(new FakeClientKeyStore(TestClients.Mailer()), key: null);

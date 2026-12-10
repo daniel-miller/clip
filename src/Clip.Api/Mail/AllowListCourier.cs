@@ -55,6 +55,47 @@ public sealed class RecipientAllowList
 }
 
 /// <summary>
+/// The client and tag pairs whose mail reaches its recipient past the allow-list.
+/// </summary>
+/// <remarks>
+/// A rule covers a message only when the message's dispatch holds that one message. A password
+/// reset always does. A mailout that carried the tag by mistake does not, so it is shredded and
+/// does not reach every real person in a copied list.
+/// </remarks>
+public sealed class AlwaysDeliverList
+{
+    private readonly List<(string Client, string Tag)> _rules;
+
+    public AlwaysDeliverList(IEnumerable<AlwaysDeliverRule?>? rules)
+    {
+        _rules =
+        [
+            .. (rules ?? [])
+                .OfType<AlwaysDeliverRule>()
+                .Where(x => !string.IsNullOrWhiteSpace(x.Client))
+                .Where(x => !string.IsNullOrWhiteSpace(x.Tag))
+                .Select(x => (x.Client.Trim(), x.Tag.Trim()))
+        ];
+    }
+
+    public bool IsEmpty => _rules.Count == 0;
+
+    /// <summary>Whether the message reaches its recipient, allowed or not.</summary>
+    public bool Covers(CourierMessage message)
+    {
+        if (message.DispatchSize != 1)
+            return false;
+
+        if (message.Client is not { } client || message.Tag is not { } tag)
+            return false;
+
+        return _rules.Any(x =>
+            string.Equals(x.Client, client.Trim(), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Tag, tag.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>
 /// A courier for environments that send for real but must not reach real people.
 /// </summary>
 /// <remarks>
@@ -69,8 +110,15 @@ public sealed class RecipientAllowList
 /// Copies are filtered too: an allowed recipient's cc and bcc lose any address that is not on
 /// the list. Otherwise one tester's message would carry a real manager along with it.
 /// </para>
+/// <para>
+/// Some mail has to reach whoever asked for it, such as a password reset requested on the test
+/// environment. A message the always-deliver list covers goes to the real courier whoever it
+/// is to, with its copies filtered all the same, and its result says it went past the list.
+/// </para>
 /// </remarks>
-public sealed class AllowListCourier(ICourier real, ICourier shredder, RecipientAllowList allowed) : ICourier
+public sealed class AllowListCourier(
+    ICourier real, ICourier shredder, RecipientAllowList allowed, AlwaysDeliverList? always = null)
+    : ICourier
 {
     public string Name => real.Name;
 
@@ -81,16 +129,20 @@ public sealed class AllowListCourier(ICourier real, ICourier shredder, Recipient
     public async Task<CourierResult> SendAsync(
         CourierMessage message, CancellationToken cancellationToken = default)
     {
-        if (!allowed.Allows(message.To))
+        var pastTheList = !allowed.Allows(message.To);
+
+        if (pastTheList && always?.Covers(message) != true)
         {
             var shredded = await shredder.SendAsync(message, cancellationToken);
             return shredded with { CarriedBy = shredder.Name, Sent = false };
         }
 
-        return await real.SendAsync(message with
+        var result = await real.SendAsync(message with
         {
             Cc = [.. message.Cc.Where(allowed.Allows)],
             Bcc = [.. message.Bcc.Where(allowed.Allows)]
         }, cancellationToken);
+
+        return result with { PastAllowList = pastTheList };
     }
 }

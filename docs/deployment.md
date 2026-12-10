@@ -152,6 +152,7 @@ whose value is JSON.
 | `Clip:Couriers:Mailgun:Domains` | 🔒 One `{ Domain, ApiKey }` per sending domain. A domain in a second Mailgun account also carries that account's `WebhookSigningKey` |
 | `Clip:Couriers:Mailgun:WebhookSigningKey` | 🔒 The HTTP webhook signing key of the Mailgun account most domains are in. With no key here or on any domain, every delivery event is refused |
 | `Clip:Couriers:AllowedRecipients` | Addresses and `@domains` mail may really reach. Empty on live |
+| `Clip:Couriers:AlwaysDeliver` | One `{ Client, Tag }` per kind of mail that reaches its recipient past `AllowedRecipients`, one message to a dispatch. Empty on live |
 | `Clip:Operators:SessionSecret` | 🔒 At least 32 characters. Signs the session cookie |
 | `Clip:Operators:Companies` | 🔒 Who may look at Clip and how they sign in. See "Letting people sign in" |
 | `Clip:Health:Volumes` | Drives that must keep `MinFreeGigabytes` (5) free, as `["C:\\"]`. E: is checked through the attachments folder |
@@ -165,6 +166,8 @@ log file is not open yet when configuration fails.
 
 - [ ] **Test.** Set `Active` to `mailgun`, add the domains and their keys, and list the test
   mailboxes in `AllowedRecipients`. Mail to anyone else is shredded and recorded as `shredded`.
+  Add an `AlwaysDeliver` rule for each kind of mail a real person asks for on test, such as a
+  password reset, by the client's handle and the tag it sends.
 - [ ] **Live.** The same, with `AllowedRecipients` left empty.
 - [ ] **Use keys that have never been in git.** A Mailgun key an application once committed is
   in its history for good. Give Clip fresh ones.

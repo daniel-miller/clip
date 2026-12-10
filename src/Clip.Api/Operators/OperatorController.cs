@@ -179,6 +179,13 @@ public sealed class OperatorController(
         MailgunDomains = [.. couriers.Mailgun.Domains.Select(x => x.Domain.Trim()).Order()],
         ReceivesEvents = couriers.Mailgun.SigningKeys().Count > 0,
         AllowedRecipients = [.. couriers.AllowedRecipients],
+        AlwaysDeliver =
+        [
+            .. couriers.AlwaysDeliver
+                .Select(x => new AlwaysDeliverRule { Client = x.Client.Trim(), Tag = x.Tag.Trim() })
+                .OrderBy(x => x.Client, StringComparer.Ordinal)
+                .ThenBy(x => x.Tag, StringComparer.Ordinal)
+        ],
         WorkerEnabled = worker.Enabled,
         RetainDays = worker.RetainDays
     });
@@ -425,6 +432,12 @@ public sealed class CouriersResponse
 
     /// <summary>The only recipients mail really reaches. Empty means everyone.</summary>
     public List<string> AllowedRecipients { get; set; } = [];
+
+    /// <summary>
+    /// The clients' tags whose mail reaches its recipient past <see cref="AllowedRecipients"/>,
+    /// one message to a dispatch.
+    /// </summary>
+    public List<AlwaysDeliverRule> AlwaysDeliver { get; set; } = [];
 
     public bool WorkerEnabled { get; set; }
 

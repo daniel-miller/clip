@@ -40,6 +40,15 @@ public sealed record CourierMessage
     /// <summary>What the X-Priority header says. Null sends no such header.</summary>
     public string? Priority { get; init; }
 
+    /// <summary>The handle of the client whose mail this is. Null for a courier test.</summary>
+    public string? Client { get; init; }
+
+    /// <summary>
+    /// How many messages the dispatch holds, this one included. Zero for a courier test, which
+    /// belongs to no dispatch.
+    /// </summary>
+    public int DispatchSize { get; init; }
+
     /// <summary>
     /// The caller's own name-value pairs, which the courier quotes back in every delivery event.
     /// </summary>
@@ -119,6 +128,12 @@ public sealed record CourierResult
     /// was asked normally does. Null means it did what that courier does.
     /// </summary>
     public bool? Sent { get; init; }
+
+    /// <summary>
+    /// True when the message went to a recipient who is not on the deployment's allow-list,
+    /// because the deployment always delivers its client's tag.
+    /// </summary>
+    public bool PastAllowList { get; init; }
 
     public static CourierResult Queued(string? messageId) => new() { Accepted = true, MessageId = messageId };
 

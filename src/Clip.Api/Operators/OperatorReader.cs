@@ -92,6 +92,12 @@ public sealed class OperatorDelivery
 
     public string? CourierMessageId { get; set; }
 
+    /// <summary>
+    /// True when the message reached a recipient who is not on the deployment's allow-list,
+    /// because <c>Clip:Couriers:AlwaysDeliver</c> names its client and tag.
+    /// </summary>
+    public bool PastAllowList { get; set; }
+
     public string? Error { get; set; }
 
     public DateTime? SentAt { get; set; }
@@ -316,6 +322,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             delivery_attempt_count       as Attempts,
             delivery_courier             as Courier,
             delivery_courier_message_id  as CourierMessageId,
+            delivery_past_allow_list     as PastAllowList,
             delivery_error               as Error,
             delivery_sent_at             as SentAt,
             delivery_settled_at          as SettledAt,

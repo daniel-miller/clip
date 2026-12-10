@@ -269,10 +269,12 @@ public sealed class DeliveryPump(
         if (result.Accepted)
         {
             // The courier that was asked may have passed the message to another: one to a
-            // recipient off the allow-list goes to the shredder. The record says who had it.
+            // recipient off the allow-list goes to the shredder. The record says who had it,
+            // and whether a recipient off the list was reached all the same.
             var carriedBy = result.CarriedBy ?? courier.Name;
             var status = (result.Sent ?? courier.Sends) ? DeliveryStatus.Queued : DeliveryStatus.Shredded;
-            recorded = await queue.AcceptAsync(delivery, status, carriedBy, result.MessageId, now);
+            recorded = await queue.AcceptAsync(
+                delivery, status, carriedBy, result.MessageId, now, result.PastAllowList);
         }
         else if (!result.Retryable)
         {
