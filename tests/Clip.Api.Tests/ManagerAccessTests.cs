@@ -181,6 +181,29 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     }
 
     [Fact]
+    public async Task A_manager_s_dashboard_counts_only_the_mail_of_the_clients_they_manage()
+    {
+        if (NoDatabase) return;
+        await Submit(TestClients.Key, "dashboard", "Mailer mailout");
+        await Submit(LearningKey, "dashboard", "Learning notice");
+
+        var ben = await SignedIn("globex", "ticket-ben");
+        var managed = await ben.GetFromJsonAsync<OperatorDashboard>("operator/dashboard");
+
+        var client = Assert.Single(managed!.Clients);
+        Assert.Equal("mailer", client.Handle);
+
+        // Every total is the managed client's alone, so none of them gives away the other's mail.
+        Assert.Equal(client.Dispatches, managed.Dispatches);
+        Assert.Equal(client.Messages, managed.Messages);
+
+        var ana = await SignedIn("acme", "ticket-ana");
+        var all = await ana.GetFromJsonAsync<OperatorDashboard>("operator/dashboard");
+        Assert.Contains(all!.Clients, x => x.Handle == "learning");
+        Assert.True(all.Dispatches > managed.Dispatches);
+    }
+
+    [Fact]
     public async Task Another_clients_dispatch_does_not_exist_as_far_as_a_manager_can_tell()
     {
         if (NoDatabase) return;

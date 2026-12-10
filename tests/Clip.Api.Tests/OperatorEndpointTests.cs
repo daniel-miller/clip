@@ -436,6 +436,39 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         Assert.All(clients, x => Assert.True(x.IsEnabled));
     }
 
+    [Fact]
+    public async Task The_dashboard_counts_the_window_s_mail_and_what_is_waiting_now()
+    {
+        if (NoDatabase) return;
+        var browser = await SignedIn();
+        var before = (await browser.GetFromJsonAsync<OperatorDashboard>("operator/dashboard"))!;
+
+        await Submit("dashboard", "Counted on the dashboard", recipients: 3);
+
+        // Submitted and not yet sent: counted in the window, and waiting now.
+        var waiting = (await browser.GetFromJsonAsync<OperatorDashboard>("operator/dashboard"))!;
+        Assert.Equal(1, waiting.Days);
+        Assert.Equal(before.Dispatches + 1, waiting.Dispatches);
+        Assert.Equal(before.Messages + 3, waiting.Messages);
+        Assert.Equal(before.Waiting + 3, waiting.Waiting);
+        Assert.NotNull(waiting.OldestDueAt);
+
+        await _app!.Services.GetRequiredService<DeliveryPump>().RunOnceAsync();
+
+        // Sent: still counted in the window, by what became of it, and no longer waiting.
+        var sent = (await browser.GetFromJsonAsync<OperatorDashboard>("operator/dashboard?days=7"))!;
+        Assert.Equal(7, sent.Days);
+        Assert.Equal(before.Waiting, sent.Waiting);
+        Assert.NotNull(sent.LastSentAt);
+        Assert.Equal(sent.Messages, sent.Deliveries.Values.Sum());
+
+        var mailer = Assert.Single(sent.Clients, x => x.Handle == "mailer");
+        Assert.True(mailer.Deliveries.GetValueOrDefault(DeliveryStatus.Queued) >= 3);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("operator/dashboard?days=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("operator/dashboard?days=91")).StatusCode);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static ClientKeyRecord Signed(Guid clientId)
