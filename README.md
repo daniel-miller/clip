@@ -76,7 +76,9 @@ is rotated: issue the new key, move the caller over, then revoke the old one by 
 `GET /me` with a key answers with the client it belongs to and the domains it may send from.
 It also says which courier carries this deployment's mail, and who that mail really reaches:
 `nobody` (the shredder), `allowed` (only the deployment's allowed recipients) or `everyone`.
-A client that must not email real people from a test environment can check it first.
+A client that must not email real people from a test environment can check it first. When the
+answer is `allowed`, `alwaysDelivered` lists the client's own tags that reach their recipient
+anyway (see "Mail a real person asks for" below).
 
 ## Operators and managers
 
@@ -261,6 +263,33 @@ An entry is one address or a whole domain (`@example.com`). Mail to an allowed r
 to Mailgun, with any cc or bcc that is not on the list removed. Mail to anyone else goes to the
 shredder and is recorded as `shredded`, so the dispatch still runs to the end. An empty list,
 which is what production has, sends to everyone.
+
+### Mail a real person asks for
+
+Some mail has to reach whoever asked for it, even on a test environment. A tester who asks for a
+password reset there is a real person in the copied list, and is not on the allow-list. Name the
+client and the tag it puts on that mail:
+
+```json
+{
+  "Clip": {
+    "Couriers": {
+      "AllowedRecipients": [ "tester@example.org" ],
+      "AlwaysDeliver": [ { "Client": "mailer", "Tag": "password-reset" } ]
+    }
+  }
+}
+```
+
+A rule covers a dispatch only when it holds a single message. A password reset always does,
+while a mailout that carries the tag by mistake does not, so the mailout is still shredded
+instead of reaching everyone in the copied list. The message's cc and bcc are still filtered by
+the list. A rule names one client, so another client's tag of the same name is not covered.
+Client and tag are matched without regard to case.
+
+A delivery sent this way is marked `pastAllowList`, and the delivery panel says why it was not
+shredded. The couriers page lists the rules. A rule with no client or no tag stops the API at
+startup, and the rules change nothing while `AllowedRecipients` is empty.
 
 To prove a courier works from a domain, post a test with a client key. It sends one fixed
 message and records nothing, and the courier named does not have to be the active one:

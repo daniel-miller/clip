@@ -229,6 +229,13 @@ export function DeliverySheet({
                   {delivery.settledAt ? formatAbsolute(delivery.settledAt) : "Not yet"}
                 </span>
               </Fact>
+              {delivery.pastAllowList && (
+                <div className="col-span-2">
+                  <Fact label="Allow-list">
+                    Sent past it, because Clip always delivers this client&apos;s mail with this tag
+                  </Fact>
+                </div>
+              )}
               {delivery.error && (
                 <div className="col-span-2">
                   <Fact label="Error">

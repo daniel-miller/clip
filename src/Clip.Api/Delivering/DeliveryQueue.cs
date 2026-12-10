@@ -52,6 +52,12 @@ public sealed class ClaimedDelivery
 
     public string Variables { get; set; } = "{}";
 
+    /// <summary>The handle of the client whose dispatch this is.</summary>
+    public string Client { get; set; } = string.Empty;
+
+    /// <summary>How many deliveries the dispatch holds, this one included.</summary>
+    public int DispatchSize { get; set; }
+
     /// <summary>The dispatch's files, which go with every one of its deliveries.</summary>
     public IReadOnlyList<ClaimedAttachment> Attachments { get; set; } = [];
 
@@ -70,6 +76,8 @@ public sealed class ClaimedDelivery
         Text = Text,
         Tag = Tag,
         Priority = Priority,
+        Client = Client,
+        DispatchSize = DispatchSize,
         Variables = JsonSerializer.Deserialize<Dictionary<string, string>>(Variables) ?? [],
         Attachments =
         [
@@ -126,10 +134,14 @@ public interface IDeliveryQueue
     Task<IReadOnlyList<ClaimedDelivery>> TakeClaimedAsync(
         Guid dispatchId, string worker, CancellationToken ct = default);
 
-    /// <summary>The courier took the message. False when the claim was no longer this worker's.</summary>
+    /// <summary>
+    /// The courier took the message. False when the claim was no longer this worker's.
+    /// <paramref name="pastAllowList"/> records that the message reached a recipient who is
+    /// not on the allow-list.
+    /// </summary>
     Task<bool> AcceptAsync(
         ClaimedDelivery delivery, string status, string courier, string? messageId, DateTime now,
-        CancellationToken ct = default);
+        bool pastAllowList = false, CancellationToken ct = default);
 
     /// <summary>The delivery will not be tried again, with this status and reason.</summary>
     Task<bool> StopAsync(
@@ -181,7 +193,8 @@ public sealed class DeliveryQueue : IDeliveryQueue
     // and not scheduled for later. The dispatch row is share-locked for the length of the
     // statement, so a hold or a cancel that commits at the same instant is seen: Postgres
     // rechecks the conditions against the row as it now is before handing it over.
-    // Everything needed to send one delivery, read from the delivery (v) and its dispatch (d).
+    // Everything needed to send one delivery, read from the delivery (v), its dispatch (d) and
+    // the client (c) the dispatch belongs to.
     private const string Projection = """
             v.delivery_id                                   as DeliveryId,
             v.dispatch_id                                   as DispatchId,
@@ -200,7 +213,9 @@ public sealed class DeliveryQueue : IDeliveryQueue
             d.dispatch_sender_address                       as SenderAddress,
             d.dispatch_tag                                  as Tag,
             d.dispatch_priority                             as Priority,
-            d.dispatch_variables::text                      as Variables
+            d.dispatch_variables::text                      as Variables,
+            c.client_handle                                 as Client,
+            d.dispatch_delivery_count                       as DispatchSize
         """;
 
     private const string ClaimSql = $"""
@@ -224,9 +239,10 @@ public sealed class DeliveryQueue : IDeliveryQueue
             delivery_claimed_by = @worker,
             delivery_attempt_count = v.delivery_attempt_count + 1,
             delivery_updated_at = @now
-        from due, public.dispatch d
+        from due, public.dispatch d, public.client c
         where v.delivery_id = due.delivery_id
           and d.dispatch_id = v.dispatch_id
+          and c.client_id = d.client_id
         returning
         {Projection};
         """;
@@ -262,6 +278,7 @@ public sealed class DeliveryQueue : IDeliveryQueue
         {Projection}
         from public.delivery v
         join public.dispatch d on d.dispatch_id = v.dispatch_id
+        join public.client c on c.client_id = d.client_id
         where v.dispatch_id = @dispatchId
           and v.delivery_status = 'sending'
           and v.delivery_claimed_by = @worker
@@ -281,6 +298,7 @@ public sealed class DeliveryQueue : IDeliveryQueue
         set delivery_status = @status,
             delivery_courier = @courier,
             delivery_courier_message_id = @messageId,
+            delivery_past_allow_list = @pastAllowList,
             delivery_error = null,
             delivery_sent_at = @now,
             delivery_claimed_at = null,
@@ -479,10 +497,10 @@ public sealed class DeliveryQueue : IDeliveryQueue
 
     public Task<bool> AcceptAsync(
         ClaimedDelivery delivery, string status, string courier, string? messageId, DateTime now,
-        CancellationToken ct = default) =>
+        bool pastAllowList = false, CancellationToken ct = default) =>
         UpdateAsync(AcceptSql, new
         {
-            delivery.DeliveryId, delivery.Attempt, status, courier, messageId, now
+            delivery.DeliveryId, delivery.Attempt, status, courier, messageId, pastAllowList, now
         }, ct);
 
     public Task<bool> StopAsync(

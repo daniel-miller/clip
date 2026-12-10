@@ -2,6 +2,7 @@ using Clip.Api.Attachments;
 using Clip.Api.Delivering;
 using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Operators;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -86,6 +87,86 @@ public sealed class AllowListCourierTests
         Assert.False(result.Sent);
         Assert.EndsWith("@shredder.invalid>", result.MessageId);
         Assert.Empty(real.Sent);
+    }
+
+    private static readonly AlwaysDeliverList Resets =
+        new([new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" }]);
+
+    private static CourierMessage Reset(
+        string to, string? client = "mailer", string? tag = "password-reset", int size = 1) =>
+        To(to) with { Client = client, Tag = tag, DispatchSize = size };
+
+    [Fact]
+    public async Task A_lone_message_whose_client_and_tag_are_always_delivered_reaches_anyone()
+    {
+        var real = new FakeCourier();
+        var shredder = new FakeCourier { Sends = false };
+        var courier = new AllowListCourier(
+            real, shredder, new RecipientAllowList(["tester@example.org"]), Resets);
+
+        var result = await courier.SendAsync(Reset("customer@real-customer.example"));
+
+        Assert.True(result.Accepted);
+        Assert.True(result.PastAllowList);
+        Assert.Null(result.CarriedBy);
+        Assert.Null(result.Sent);
+
+        // The rule reaches the person the message is to, and nobody it copies.
+        var sent = Assert.Single(real.Sent);
+        Assert.Equal("customer@real-customer.example", sent.To);
+        Assert.Equal(["tester@example.org"], sent.Cc);
+        Assert.Empty(sent.Bcc);
+        Assert.Empty(shredder.Sent);
+    }
+
+    [Theory]
+    [InlineData("mailer", "password-reset", 2)]     // a mailout that carries the tag
+    [InlineData("learning", "password-reset", 1)]   // another client's tag of the same name
+    [InlineData("mailer", "newsletter", 1)]         // another of the client's tags
+    [InlineData("mailer", null, 1)]                 // no tag at all
+    [InlineData(null, "password-reset", 0)]         // a courier test, which has no dispatch
+    public async Task Mail_no_rule_covers_is_still_shredded(string? client, string? tag, int size)
+    {
+        var real = new FakeCourier();
+        var shredder = new FakeCourier { Sends = false };
+        var courier = new AllowListCourier(
+            real, shredder, new RecipientAllowList(["tester@example.org"]), Resets);
+
+        var result = await courier.SendAsync(Reset("customer@real-customer.example", client, tag, size));
+
+        Assert.Equal("fake", result.CarriedBy);
+        Assert.False(result.Sent);
+        Assert.False(result.PastAllowList);
+        Assert.Single(shredder.Sent);
+        Assert.Empty(real.Sent);
+    }
+
+    [Fact]
+    public async Task Mail_to_an_allowed_recipient_does_not_go_past_the_list_when_a_rule_covers_it()
+    {
+        var real = new FakeCourier();
+        var courier = new AllowListCourier(
+            real, new FakeCourier { Sends = false }, new RecipientAllowList(["tester@example.org"]), Resets);
+
+        var result = await courier.SendAsync(Reset("tester@example.org"));
+
+        Assert.False(result.PastAllowList);
+        Assert.Single(real.Sent);
+    }
+
+    [Fact]
+    public void A_rule_matches_its_client_and_tag_whatever_their_case_and_spacing()
+    {
+        var rules = new AlwaysDeliverList(
+        [
+            new AlwaysDeliverRule { Client = " Mailer ", Tag = " Password-Reset " },
+            new AlwaysDeliverRule { Client = "learning", Tag = " " },
+            null
+        ]);
+
+        Assert.True(rules.Covers(Reset("customer@real-customer.example", "mailer", "password-reset ")));
+        Assert.False(rules.Covers(Reset("customer@real-customer.example", "learning", " ")));
+        Assert.True(new AlwaysDeliverList([new AlwaysDeliverRule { Client = "mailer" }, null]).IsEmpty);
     }
 
     [Fact]
@@ -263,7 +344,44 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         Assert.Equal("person2@example.org", Assert.Single(_courier.Sent).To);
     }
 
+    [Fact]
+    public async Task A_lone_message_with_an_always_delivered_tag_goes_past_the_list_and_says_so()
+    {
+        if (NoDatabase) return;
+        var reset = await Submit("always-reset", "mg.globex.example", 1, "password-reset");
+        var mailout = await Submit("always-mailout", "mg.globex.example", 2, "password-reset");
+        var other = await Submit(
+            "always-other", "mg.globex.example", 1, "password-reset", _database.LearningId);
+
+        var guarded = new AllowListCourier(
+            _courier,
+            new ShredderCourier(new ShredderOptions(), NullLogger<ShredderCourier>.Instance),
+            new RecipientAllowList(["tester@example.org"]),
+            new AlwaysDeliverList([new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" }]));
+
+        Assert.Equal(4, await Pump(new Fixed(guarded)).RunOnceAsync());
+
+        Assert.Equal("queued:fake:true", Outcomes(reset));
+        Assert.Equal("shredded:shredder:false,shredded:shredder:false", Outcomes(mailout));
+        Assert.Equal("shredded:shredder:false", Outcomes(other));
+        Assert.Equal("person1@example.org", Assert.Single(_courier.Sent).To);
+
+        // An operator reading the dispatch sees why a stranger's mail was not shredded.
+        var page = await new OperatorReader(_database.DataSource!)
+            .ListDeliveriesAsync(reset, null, null, 1, 10);
+        Assert.True(Assert.Single(page!.Items).PastAllowList);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /// <summary>Each delivery of a dispatch as status:courier:past-the-list, in order.</summary>
+    private string Outcomes(Guid dispatchId) => Scalar<string>(
+        """
+        select string_agg(
+            delivery_status || ':' || delivery_courier || ':' || delivery_past_allow_list,
+            ',' order by delivery_number)
+        from public.delivery where dispatch_id = $1
+        """, dispatchId);
 
     private sealed class Fixed(ICourier courier) : ICourierSource
     {
@@ -275,10 +393,13 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         new AttachmentFiles(new AttachmentSettings()), _gate, _settings, _clock,
         NullLogger<DeliveryPump>.Instance);
 
-    private async Task<Guid> Submit(string name, string domain, int recipients)
+    private async Task<Guid> Submit(
+        string name, string domain, int recipients, string? tag = null, Guid? clientId = null)
     {
         var request = DispatchValidatorTests.Valid(name);
         request.Sender = new SenderRequest { Domain = domain, FromAddress = $"noreply@{domain}" };
+        if (tag is not null)
+            request.Tag = tag;
         request.Recipients =
         [
             .. Enumerable.Range(1, recipients).Select(i => new RecipientRequest
@@ -291,7 +412,8 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         var (dispatch, errors) = DispatchValidator.Validate(request);
         Assert.Empty(errors);
 
-        var result = await new DispatchStore(_database.DataSource!).CreateAsync(_database.MailerId, dispatch!);
+        var result = await new DispatchStore(_database.DataSource!)
+            .CreateAsync(clientId ?? _database.MailerId, dispatch!);
         return result.Dispatch!.DispatchId;
     }
 

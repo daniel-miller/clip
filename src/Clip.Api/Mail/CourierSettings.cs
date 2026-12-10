@@ -23,6 +23,14 @@ public sealed class CourierSettings
     /// </summary>
     public List<string> AllowedRecipients { get; set; } = [];
 
+    /// <summary>
+    /// Mail that reaches its recipient whether or not the recipient is allowed: one client's
+    /// dispatches carrying one tag, when the dispatch holds a single message. A test environment
+    /// uses it for mail a real person asks for, such as a password reset. It changes nothing
+    /// while <see cref="AllowedRecipients"/> is empty, because then everyone is reached anyway.
+    /// </summary>
+    public List<AlwaysDeliverRule> AlwaysDeliver { get; set; } = [];
+
     /// <summary>The active courier's name, normalized.</summary>
     public string ActiveName() =>
         string.IsNullOrWhiteSpace(Active) ? Couriers.Shredder : Active.Trim().ToLowerInvariant();
@@ -52,8 +60,26 @@ public sealed class CourierSettings
                 "Clip:Couriers:Active is mailgun but Clip:Couriers:Mailgun:Domains is empty, "
                 + "so there is nothing to send from.");
 
+        // A rule with no tag, or no client, would be read as covering more mail than whoever
+        // wrote it meant, so it stops the API instead of being skipped.
+        for (var i = 0; i < AlwaysDeliver.Count; i++)
+            if (string.IsNullOrWhiteSpace(AlwaysDeliver[i]?.Client)
+                || string.IsNullOrWhiteSpace(AlwaysDeliver[i]?.Tag))
+                problems.Add(
+                    $"Clip:Couriers:AlwaysDeliver:{i} needs both a Client and a Tag.");
+
         return problems;
     }
+}
+
+/// <summary>One client's tag, whose mail reaches its recipient past the allow-list.</summary>
+public sealed class AlwaysDeliverRule
+{
+    /// <summary>The client's handle, for example <c>mailer</c>.</summary>
+    public string Client { get; set; } = string.Empty;
+
+    /// <summary>The tag the client puts on the dispatch, as the client sends it.</summary>
+    public string Tag { get; set; } = string.Empty;
 }
 
 /// <summary>Who mail handed to a deployment really reaches.</summary>

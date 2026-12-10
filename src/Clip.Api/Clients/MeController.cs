@@ -31,9 +31,22 @@ public sealed class MeController(CourierSettings couriers) : ControllerBase
             KeyPrefix = client.KeyPrefix,
             Domains = client.Domains,
             Courier = couriers.ActiveName(),
-            MailReaches = couriers.Reach()
+            MailReaches = couriers.Reach(),
+            AlwaysDelivered = AlwaysDelivered(client.Handle)
         });
     }
+
+    /// <summary>The client's tags that go past the allow-list, when there is one.</summary>
+    private List<string> AlwaysDelivered(string handle) =>
+        couriers.Reach() != MailReach.Allowed
+            ? []
+            : [
+                .. couriers.AlwaysDeliver
+                    .Where(x => x.Client.Trim().Equals(handle, StringComparison.OrdinalIgnoreCase))
+                    .Select(x => x.Tag.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Order(StringComparer.Ordinal)
+            ];
 }
 
 public sealed class MeResponse
@@ -54,4 +67,11 @@ public sealed class MeResponse
     /// allowed recipients) or <c>everyone</c>. The list itself is not shown.
     /// </summary>
     public string MailReaches { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The tags of this client's mail that reach their recipient anyway when
+    /// <see cref="MailReaches"/> is <c>allowed</c>, provided the dispatch holds one message.
+    /// Empty otherwise.
+    /// </summary>
+    public IReadOnlyList<string> AlwaysDelivered { get; set; } = [];
 }

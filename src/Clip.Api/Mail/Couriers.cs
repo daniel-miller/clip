@@ -47,6 +47,7 @@ public sealed class Couriers(
 
         return allowed.IsOpen
             ? real
-            : new AllowListCourier(real, Build(Shredder)!, allowed);
+            : new AllowListCourier(
+                real, Build(Shredder)!, allowed, new AlwaysDeliverList(settings.AlwaysDeliver));
     }
 }

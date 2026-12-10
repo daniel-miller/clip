@@ -79,6 +79,8 @@ export interface Delivery {
   attempts: number;
   courier: string | null;
   courierMessageId: string | null;
+  /** The message reached a recipient off the allow-list, because its client's tag is always delivered. */
+  pastAllowList: boolean;
   error: string | null;
   sentAt: string | null;
   settledAt: string | null;
@@ -188,6 +190,8 @@ export interface Couriers {
   mailgunDomains: string[];
   receivesEvents: boolean;
   allowedRecipients: string[];
+  /** Clients' tags whose mail reaches its recipient past the allow-list, one message to a dispatch. */
+  alwaysDeliver: { client: string; tag: string }[];
   workerEnabled: boolean;
   retainDays: number;
 }

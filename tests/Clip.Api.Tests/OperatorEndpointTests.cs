@@ -62,6 +62,11 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     {
         Active = "mailgun",
         AllowedRecipients = ["@example.org"],
+        AlwaysDeliver =
+        [
+            new AlwaysDeliverRule { Client = "mailer", Tag = " password-reset " },
+            new AlwaysDeliverRule { Client = "learning", Tag = "enrolment" }
+        ],
         Mailgun =
         {
             WebhookSigningKey = MailgunWebhook.Key,
@@ -348,6 +353,9 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         Assert.Equal(["mg.globex.example"], couriers.MailgunDomains);
         Assert.True(couriers.ReceivesEvents);
         Assert.Equal(["@example.org"], couriers.AllowedRecipients);
+        Assert.Equal(
+            ["learning enrolment", "mailer password-reset"],
+            couriers.AlwaysDeliver.Select(x => $"{x.Client} {x.Tag}"));
     }
 
     [Fact]
