@@ -185,6 +185,75 @@ public sealed class OperatorClient
     public int Dispatches { get; set; }
 }
 
+/// <summary>
+/// The home page: what became of the mail submitted lately, and what is waiting right now.
+/// </summary>
+/// <remarks>
+/// Two kinds of number. The window counts belong to the dispatches submitted in the last
+/// <see cref="Days"/> days, whatever has happened to them since. The rest are true now, however
+/// old the dispatch they belong to.
+/// </remarks>
+public sealed class OperatorDashboard
+{
+    /// <summary>The moment the counts were taken.</summary>
+    public DateTime AsOf { get; set; }
+
+    /// <summary>How many days back the window reaches.</summary>
+    public int Days { get; set; }
+
+    /// <summary>Dispatches submitted in the window.</summary>
+    public int Dispatches { get; set; }
+
+    /// <summary>The messages in those dispatches: one per recipient.</summary>
+    public int Messages { get; set; }
+
+    /// <summary>
+    /// How many of those messages are in each status. A status nobody is in is absent.
+    /// </summary>
+    public Dictionary<string, int> Deliveries { get; set; } = [];
+
+    /// <summary>Dispatches an operator or manager has paused, now.</summary>
+    public int Held { get; set; }
+
+    /// <summary>Dispatches a client opened and has not sealed, now. Nothing of them is sent.</summary>
+    public int Open { get; set; }
+
+    /// <summary>
+    /// Messages of sealed, unpaused dispatches not yet handed to the courier, now. Messages
+    /// scheduled for later count too.
+    /// </summary>
+    public int Waiting { get; set; }
+
+    /// <summary>
+    /// When the longest-waiting message that is already due became due, or null when nothing due
+    /// is waiting. A healthy worker keeps this within seconds of now.
+    /// </summary>
+    public DateTime? OldestDueAt { get; set; }
+
+    /// <summary>When a message was last handed to the courier, however long ago.</summary>
+    public DateTime? LastSentAt { get; set; }
+
+    /// <summary>The clients that submitted mail in the window, most recent first.</summary>
+    public List<OperatorDashboardClient> Clients { get; set; } = [];
+}
+
+/// <summary>One client's share of the dashboard window.</summary>
+public sealed class OperatorDashboardClient
+{
+    public string Handle { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public int Dispatches { get; set; }
+
+    public int Messages { get; set; }
+
+    /// <summary>How many of its messages are in each status. A status nobody is in is absent.</summary>
+    public Dictionary<string, int> Deliveries { get; set; } = [];
+
+    public DateTime LastSubmittedAt { get; set; }
+}
+
 public interface IOperatorReader
 {
     /// <param name="state">Only dispatches in this state.</param>
@@ -230,6 +299,13 @@ public interface IOperatorReader
 
     /// <summary>The message one delivery carries, or null when there is no such delivery.</summary>
     Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default);
+
+    /// <param name="days">How many days back the window reaches.</param>
+    /// <param name="now">The moment the counts are taken at.</param>
+    /// <param name="within">The handles of the only clients to count. Null counts all.</param>
+    /// <param name="ct">Cancels the read.</param>
+    Task<OperatorDashboard> ReadDashboardAsync(
+        int days, DateTime now, IReadOnlyList<string>? within = null, CancellationToken ct = default);
 }
 
 public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReader
@@ -418,6 +494,82 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         where v.delivery_id = @deliveryId;
         """;
 
+    // The clients the dashboard counts: every one for an operator, only their own for a manager.
+    // Each dashboard statement starts from this list, so a manager's counts never include mail
+    // that another client sent.
+    private const string SeenClients = """
+        with seen as (
+            select client_id, client_handle, client_name
+            from public.client
+            where @within::text[] is null or client_handle = any(@within)
+        )
+
+        """;
+
+    // Three statements, read in one snapshot. The first is true now, whatever the window. The
+    // other two count the dispatches submitted in the window and their messages, by client.
+    private const string DashboardSql = SeenClients + """
+        select
+            (
+                select count(*)::int
+                from public.dispatch d
+                join seen c on c.client_id = d.client_id
+                where d.dispatch_state = 'held'
+            ) as Held,
+            (
+                select count(*)::int
+                from public.dispatch d
+                join seen c on c.client_id = d.client_id
+                where d.dispatch_state = 'open'
+            ) as Open,
+            (
+                select count(*)::int
+                from public.delivery v
+                join public.dispatch d on d.dispatch_id = v.dispatch_id
+                join seen c on c.client_id = d.client_id
+                where d.dispatch_state = 'ready'
+                  and v.delivery_status in ('pending', 'sending')
+            ) as Waiting,
+            (
+                select min(v.delivery_next_attempt_at)
+                from public.delivery v
+                join public.dispatch d on d.dispatch_id = v.dispatch_id
+                join seen c on c.client_id = d.client_id
+                where d.dispatch_state = 'ready'
+                  and v.delivery_status = 'pending'
+                  and v.delivery_next_attempt_at <= @now
+            ) as OldestDueAt,
+            (
+                select max(v.delivery_sent_at)
+                from public.delivery v
+                join public.dispatch d on d.dispatch_id = v.dispatch_id
+                join seen c on c.client_id = d.client_id
+            ) as LastSentAt;
+
+        """ + SeenClients + """
+        select
+            c.client_handle               as Handle,
+            c.client_name                 as Name,
+            count(*)::int                 as Dispatches,
+            max(d.dispatch_created_at)    as LastSubmittedAt
+        from public.dispatch d
+        join seen c on c.client_id = d.client_id
+        where d.dispatch_created_at >= @since
+        group by c.client_handle, c.client_name
+        order by max(d.dispatch_created_at) desc, c.client_handle;
+
+        """ + SeenClients + """
+        select
+            c.client_handle      as Handle,
+            v.delivery_status    as Status,
+            count(*)::int        as Total
+        from public.delivery v
+        join public.dispatch d on d.dispatch_id = v.dispatch_id
+        join seen c on c.client_id = d.client_id
+        where d.dispatch_created_at >= @since
+        group by c.client_handle, v.delivery_status;
+        """;
+
     public async Task<OperatorDispatchPage> ListDispatchesAsync(
         string? state, string? client, string? search, int page, int pageSize,
         IReadOnlyList<string>? within = null, CancellationToken ct = default)
@@ -546,6 +698,57 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         return await connection.QuerySingleOrDefaultAsync<OperatorMessage>(new CommandDefinition(
             FindMessageSql, new { deliveryId }, cancellationToken: ct));
+    }
+
+    public async Task<OperatorDashboard> ReadDashboardAsync(
+        int days, DateTime now, IReadOnlyList<string>? within = null, CancellationToken ct = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        // One snapshot for all three statements. Without it, a dispatch submitted between the
+        // second and the third would have messages counted for a client the second never listed.
+        await using var transaction = await connection.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, ct);
+
+        await using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
+            DashboardSql,
+            new { within = within?.ToArray(), now, since = now.AddDays(-days) },
+            transaction,
+            cancellationToken: ct));
+
+        var dashboard = await grid.ReadSingleAsync<OperatorDashboard>();
+        var clients = (await grid.ReadAsync<OperatorDashboardClient>()).AsList();
+        var statuses = await grid.ReadAsync<DashboardStatusRow>();
+
+        var byHandle = clients.ToDictionary(x => x.Handle);
+
+        foreach (var row in statuses)
+        {
+            var client = byHandle[row.Handle];
+
+            client.Deliveries[row.Status] = row.Total;
+            client.Messages += row.Total;
+
+            dashboard.Deliveries[row.Status] =
+                dashboard.Deliveries.GetValueOrDefault(row.Status) + row.Total;
+            dashboard.Messages += row.Total;
+        }
+
+        dashboard.AsOf = now;
+        dashboard.Days = days;
+        dashboard.Dispatches = clients.Sum(x => x.Dispatches);
+        dashboard.Clients = clients;
+
+        return dashboard;
+    }
+
+    private sealed class DashboardStatusRow
+    {
+        public string Handle { get; set; } = string.Empty;
+
+        public string Status { get; set; } = string.Empty;
+
+        public int Total { get; set; }
     }
 
     private static OperatorDispatch Counted(OperatorDispatch row)

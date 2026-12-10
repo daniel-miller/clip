@@ -105,7 +105,10 @@ describe("NotFoundPage", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to dispatches" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Back to dispatches" })).toHaveAttribute(
+      "href",
+      "/dispatches",
+    );
   });
 });
 
@@ -121,7 +124,7 @@ describe("DispatchPage", () => {
     expect(screen.getByText(id)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Dispatches" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Dispatches" })).toHaveAttribute("href", "/dispatches");
   });
 
   it("names what failed to load, and asks the server again when told to", async () => {

@@ -149,6 +149,7 @@ export function DispatchesPage() {
         restricted={[
           "An operator sees every client's dispatches.",
           "A manager sees only the dispatches of the clients they manage, and the counts on this page are of those alone.",
+          "Clip delivers what its clients hand over. A client's own records, such as a dispatch waiting for approval, stay with that client.",
         ]}
       />
 

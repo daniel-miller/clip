@@ -108,7 +108,7 @@ export function ClientsPage() {
                   </span>
                   <div className="text-right font-mono">
                     <Link
-                      to={`/?client=${encodeURIComponent(client.handle)}`}
+                      to={`/dispatches?client=${encodeURIComponent(client.handle)}`}
                       className="text-link hover:underline"
                     >
                       {count(client.dispatches)}

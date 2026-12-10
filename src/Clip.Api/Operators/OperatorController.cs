@@ -37,6 +37,9 @@ public sealed class OperatorController(
     /// <summary>Rows in a page when the caller names no size. The web app's too.</summary>
     private const int DefaultPageSize = 25;
 
+    /// <summary>The longest window the dashboard counts over.</summary>
+    private const int MaxDashboardDays = 90;
+
     /// <summary>Dispatches, newest first: every client's, or a manager's own clients'.</summary>
     /// <param name="state">Only dispatches in this state.</param>
     /// <param name="client">Only this client's, by its handle.</param>
@@ -164,6 +167,26 @@ public sealed class OperatorController(
     [ProducesResponseType(typeof(IReadOnlyList<OperatorClient>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Clients(CancellationToken cancellationToken) =>
         Ok(await reader.ListClientsAsync(Within(), cancellationToken));
+
+    /// <summary>
+    /// The home page: what became of the mail submitted in the last few days, and what is
+    /// waiting now. Every client's for an operator, a manager's own clients' for a manager.
+    /// </summary>
+    /// <param name="days">How many days back the window reaches, 1 to 90. 1 unless asked.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    [HttpGet("operator/dashboard")]
+    [ProducesResponseType(typeof(OperatorDashboard), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Dashboard(
+        [FromQuery] int days = 1, CancellationToken cancellationToken = default)
+    {
+        if (days is < 1 or > MaxDashboardDays)
+            return Problem(
+                title: "Unknown window",
+                detail: $"Ask for 1 to {MaxDashboardDays} days.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        return Ok(await reader.ReadDashboardAsync(days, Now(), Within(), cancellationToken));
+    }
 
     /// <summary>
     /// How this deployment sends mail. Names and switches only: no key is ever returned.

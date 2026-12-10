@@ -107,7 +107,7 @@ describe("DispatchPage", () => {
     expect(screen.getByText("Mailer · 3 recipients · submitted 2026-11-23")).toBeInTheDocument();
     expect(screen.getByText("As soon as possible")).toBeInTheDocument();
     expect(screen.getAllByText("not set")).toHaveLength(2);
-    expect(screen.getByRole("link", { name: "Dispatches" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Dispatches" })).toHaveAttribute("href", "/dispatches");
   });
 
   it("asks for the first page of deliveries in a status, and chips it until it is cleared", async () => {
