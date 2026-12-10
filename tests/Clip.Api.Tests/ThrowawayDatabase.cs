@@ -76,12 +76,21 @@ internal sealed class ThrowawayDatabase : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// How long the drop may wait. On Postgres 15 and later, <c>drop database</c> waits for a
+    /// checkpoint, and while the suite's other database tests are writing in parallel that
+    /// checkpoint can take well past Npgsql's 30-second default. The test has passed by then; a
+    /// timeout here only failed it and left the database behind.
+    /// </summary>
+    private const int DropTimeoutSeconds = 300;
+
     public void Dispose()
     {
         Execute(_adminConnectionString,
             "select pg_terminate_backend(pid) from pg_stat_activity "
             + $"where datname = '{_name}' and pid <> pg_backend_pid();");
-        Execute(_adminConnectionString, $"drop database if exists \"{_name}\";");
+        Execute(_adminConnectionString, $"drop database if exists \"{_name}\";",
+            DropTimeoutSeconds);
     }
 
     private static string? ResolveServer()
@@ -104,11 +113,13 @@ internal sealed class ThrowawayDatabase : IDisposable
         return null;
     }
 
-    private static void Execute(string connectionString, string sql)
+    private static void Execute(string connectionString, string sql, int? timeoutSeconds = null)
     {
         using var connection = new NpgsqlConnection(connectionString);
         connection.Open();
         using var command = new NpgsqlCommand(sql, connection);
+        if (timeoutSeconds is int seconds)
+            command.CommandTimeout = seconds;
         command.ExecuteNonQuery();
     }
 }
