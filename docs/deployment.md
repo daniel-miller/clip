@@ -141,6 +141,12 @@ declares, which is why the committed file declares every one of them empty. A li
 object, such as `Clip:Couriers:Mailgun:Domains` or `Clip:Operators:Companies`, is one variable
 whose value is JSON.
 
+🔒 marks a value that holds a secret. It does not mean the variable is marked sensitive in
+Octopus. A sensitive value can never be read again, and changing it means typing the whole value
+afresh, so adding one domain to a sensitive `Clip:Couriers:Mailgun:Domains` means retyping every
+key in the list. Keep every variable plain while Clip is still changing often (decided
+2026-12-11), and limit who can open the project's variables instead.
+
 | Variable | Meaning |
 | --- | --- |
 | `Release:Environment` | `test` or `live`. Shown by `diagnostic/health` and written into issued keys |
