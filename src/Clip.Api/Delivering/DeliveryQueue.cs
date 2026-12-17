@@ -136,12 +136,13 @@ public interface IDeliveryQueue
 
     /// <summary>
     /// The courier took the message. False when the claim was no longer this worker's.
-    /// <paramref name="pastAllowList"/> records that the message reached a recipient who is
-    /// not on the allow-list.
+    /// <paramref name="reason"/> records why it was sent or shredded, and
+    /// <paramref name="removedCopies"/> the cc and bcc addresses it went without.
     /// </summary>
     Task<bool> AcceptAsync(
         ClaimedDelivery delivery, string status, string courier, string? messageId, DateTime now,
-        bool pastAllowList = false, CancellationToken ct = default);
+        DeliveryReason? reason = null, IReadOnlyList<string>? removedCopies = null,
+        CancellationToken ct = default);
 
     /// <summary>The delivery will not be tried again, with this status and reason.</summary>
     Task<bool> StopAsync(
@@ -298,6 +299,9 @@ public sealed class DeliveryQueue : IDeliveryQueue
         set delivery_status = @status,
             delivery_courier = @courier,
             delivery_courier_message_id = @messageId,
+            delivery_reason = @reason,
+            delivery_reason_detail = @reasonDetail,
+            delivery_removed_copies = @removedCopies,
             delivery_is_past_allow_list = @pastAllowList,
             delivery_error = null,
             delivery_sent_at = @now,
@@ -497,10 +501,17 @@ public sealed class DeliveryQueue : IDeliveryQueue
 
     public Task<bool> AcceptAsync(
         ClaimedDelivery delivery, string status, string courier, string? messageId, DateTime now,
-        bool pastAllowList = false, CancellationToken ct = default) =>
+        DeliveryReason? reason = null, IReadOnlyList<string>? removedCopies = null,
+        CancellationToken ct = default) =>
         UpdateAsync(AcceptSql, new
         {
-            delivery.DeliveryId, delivery.Attempt, status, courier, messageId, pastAllowList, now
+            delivery.DeliveryId, delivery.Attempt, status, courier, messageId, now,
+            reason = reason?.Code,
+            reasonDetail = reason?.Detail,
+            removedCopies = removedCopies?.ToArray() ?? [],
+
+            // Read only by the version before this one, which can be put back on this schema.
+            pastAllowList = reason?.Code == DeliveryReason.AlwaysDelivered
         }, ct);
 
     public Task<bool> StopAsync(

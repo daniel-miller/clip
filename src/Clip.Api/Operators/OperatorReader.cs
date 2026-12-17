@@ -93,10 +93,20 @@ public sealed class OperatorDelivery
     public string? CourierMessageId { get; set; }
 
     /// <summary>
-    /// True when the message reached a recipient who is not on the deployment's allow-list,
-    /// because <c>Clip:Couriers:AlwaysDeliver</c> names its client and tag.
+    /// Why the message was sent or shredded, one of the codes of
+    /// <see cref="Mail.DeliveryReason"/>. Null where every message is sent, before the message
+    /// is handed over, and for a delivery made before Clip recorded it.
     /// </summary>
-    public bool PastAllowList { get; set; }
+    public string? Reason { get; set; }
+
+    /// <summary>What the reason turned on, where there is something to name.</summary>
+    public string? ReasonDetail { get; set; }
+
+    /// <summary>
+    /// The cc and bcc addresses left out of the message that was sent, because the deployment's
+    /// allow-list does not hold them.
+    /// </summary>
+    public string[] RemovedCopies { get; set; } = [];
 
     public string? Error { get; set; }
 
@@ -543,7 +553,9 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             delivery_attempt_count       as Attempts,
             delivery_courier             as Courier,
             delivery_courier_message_id  as CourierMessageId,
-            delivery_is_past_allow_list  as PastAllowList,
+            delivery_reason              as Reason,
+            delivery_reason_detail       as ReasonDetail,
+            delivery_removed_copies      as RemovedCopies,
             delivery_error               as Error,
             delivery_sent_at             as SentAt,
             delivery_settled_at          as SettledAt,

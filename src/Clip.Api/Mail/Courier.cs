@@ -50,6 +50,12 @@ public sealed record CourierMessage
     public int DispatchSize { get; init; }
 
     /// <summary>
+    /// Why the message is being shredded, when something other than the shredder decided it.
+    /// The shredder writes it into the file it keeps. Null everywhere else.
+    /// </summary>
+    public DeliveryReason? ShreddedBecause { get; init; }
+
+    /// <summary>
     /// The caller's own name-value pairs, which the courier quotes back in every delivery event.
     /// </summary>
     public IReadOnlyDictionary<string, string> Variables { get; init; } = new Dictionary<string, string>();
@@ -130,10 +136,16 @@ public sealed record CourierResult
     public bool? Sent { get; init; }
 
     /// <summary>
-    /// True when the message went to a recipient who is not on the deployment's allow-list,
-    /// because the deployment always delivers its client's tag.
+    /// Why the message was sent or shredded. Null where every message is sent, since there was
+    /// nothing to decide.
     /// </summary>
-    public bool PastAllowList { get; init; }
+    public DeliveryReason? Reason { get; init; }
+
+    /// <summary>
+    /// The cc and bcc addresses left out of the message that was sent, because the deployment's
+    /// allow-list does not hold them.
+    /// </summary>
+    public IReadOnlyList<string> RemovedCopies { get; init; } = [];
 
     public static CourierResult Queued(string? messageId) => new() { Accepted = true, MessageId = messageId };
 

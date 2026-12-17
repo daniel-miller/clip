@@ -29,6 +29,15 @@ public sealed record ShreddedMessage
     public string? Subject { get; init; }
 
     public string? Tag { get; init; }
+
+    /// <summary>
+    /// Why it was shredded, one of the codes of <see cref="DeliveryReason"/>. Null on a file
+    /// written before the shredder recorded it.
+    /// </summary>
+    public string? Reason { get; init; }
+
+    /// <summary>What the reason turned on, where there is something to name.</summary>
+    public string? ReasonDetail { get; init; }
 }
 
 /// <summary>
@@ -154,7 +163,9 @@ public sealed partial class ShreddedMail(CourierSettings settings)
                     Cc = facts.Cc ?? [],
                     Bcc = facts.Bcc ?? [],
                     Subject = facts.Subject,
-                    Tag = facts.Tag
+                    Tag = facts.Tag,
+                    Reason = facts.Reason,
+                    ReasonDetail = facts.ReasonDetail
                 };
         }
         catch (JsonException)
@@ -181,5 +192,5 @@ public sealed partial class ShreddedMail(CourierSettings settings)
 
     private sealed record Header(
         Guid? DeliveryId, string? Domain, string? From, string? To, string[]? Cc, string[]? Bcc,
-        string? Subject, string? Tag);
+        string? Subject, string? Tag, string? Reason, string? ReasonDetail);
 }

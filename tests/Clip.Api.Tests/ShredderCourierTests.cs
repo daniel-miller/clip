@@ -86,6 +86,47 @@ public sealed class ShredderCourierTests
     }
 
     [Fact]
+    public async Task A_listing_says_why_each_message_was_shredded()
+    {
+        using var folder = new TemporaryFolder();
+        var settings = new CourierSettings { Shredder = { Path = folder.Path } };
+        var mail = new ShreddedMail(settings);
+
+        // Nobody else decided it, so it is the shredder being the courier in force.
+        var result = await Courier(folder.Path).SendAsync(Message());
+        Assert.Equal(new DeliveryReason(DeliveryReason.Shredder), result.Reason);
+        Assert.Equal(DeliveryReason.Shredder, Assert.Single(mail.Recent(10)).Reason);
+
+        await Courier(folder.Path).SendAsync(Message() with
+        {
+            Subject = "Passed on",
+            ShreddedBecause = new DeliveryReason(DeliveryReason.NotAllowed, "Post Office")
+        });
+
+        var passedOn = Assert.Single(mail.Recent(10), x => x.Subject == "Passed on");
+        Assert.Equal(DeliveryReason.NotAllowed, passedOn.Reason);
+        Assert.Equal("Post Office", passedOn.ReasonDetail);
+    }
+
+    [Fact]
+    public async Task A_file_from_before_reasons_were_kept_is_listed_without_one()
+    {
+        using var folder = new TemporaryFolder();
+        await Courier(folder.Path).SendAsync(Message());
+
+        var file = Assert.Single(folder.Files());
+        File.WriteAllText(
+            file,
+            Regex.Replace(File.ReadAllText(file), ",\"reason\":.*?,\"reasonDetail\":null", string.Empty));
+
+        var listed = Assert.Single(
+            new ShreddedMail(new CourierSettings { Shredder = { Path = folder.Path } }).Recent(10));
+
+        Assert.Equal("learner@example.org", listed.To);
+        Assert.Null(listed.Reason);
+    }
+
+    [Fact]
     public async Task Text_stands_in_when_there_is_no_html()
     {
         using var folder = new TemporaryFolder();
