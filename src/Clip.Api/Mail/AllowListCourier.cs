@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Clip.Api.Mail;
 
 /// <summary>
@@ -34,15 +36,22 @@ public sealed class RecipientAllowList
     /// Whether mail may go to this recipient, given as a bare address or as
     /// <c>"Name" &lt;address&gt;</c>.
     /// </summary>
-    public bool Allows(string recipient)
-    {
-        if (IsOpen)
-            return true;
+    public bool Allows(string recipient) => IsOpen || EntryFor(recipient) is not null;
 
+    /// <summary>
+    /// The entry that holds this recipient, as configuration writes it, or null when none does.
+    /// An address of its own is named before the domain it is in.
+    /// </summary>
+    public string? EntryFor(string recipient)
+    {
         var address = Bare(recipient);
+
+        if (_addresses.TryGetValue(address, out var entry))
+            return entry;
+
         var at = address.LastIndexOf('@');
 
-        return _addresses.Contains(address) || (at >= 0 && _domains.Contains(address[(at + 1)..]));
+        return at >= 0 && _domains.TryGetValue(address[(at + 1)..], out var domain) ? $"@{domain}" : null;
     }
 
     private static string Bare(string recipient)
@@ -81,11 +90,14 @@ public sealed class AlwaysDeliverList
     public bool IsEmpty => _rules.Count == 0;
 
     /// <summary>Whether the message reaches its recipient, allowed or not.</summary>
-    public bool Covers(CourierMessage message)
-    {
-        if (message.DispatchSize != 1)
-            return false;
+    public bool Covers(CourierMessage message) => message.DispatchSize == 1 && Names(message);
 
+    /// <summary>
+    /// Whether a rule names the message's client and tag, however many messages its dispatch
+    /// holds.
+    /// </summary>
+    public bool Names(CourierMessage message)
+    {
         if (message.Client is not { } client || message.Tag is not { } tag)
             return false;
 
@@ -113,7 +125,11 @@ public sealed class AlwaysDeliverList
 /// <para>
 /// Some mail has to reach whoever asked for it, such as a password reset requested on the test
 /// environment. A message the always-deliver list covers goes to the real courier whoever it
-/// is to, with its copies filtered all the same, and its result says it went past the list.
+/// is to, with its copies filtered all the same.
+/// </para>
+/// <para>
+/// Every result says why the message was sent or shredded and which copies were left out, since
+/// whoever is testing sees some mail arrive and some not, and cannot see the list.
 /// </para>
 /// </remarks>
 public sealed class AllowListCourier(
@@ -129,12 +145,14 @@ public sealed class AllowListCourier(
     public async Task<CourierResult> SendAsync(
         CourierMessage message, CancellationToken cancellationToken = default)
     {
-        var pastTheList = !allowed.Allows(message.To);
+        var (sends, reason) = Decide(message);
 
-        if (pastTheList && always?.Covers(message) != true)
+        if (!sends)
         {
-            var shredded = await shredder.SendAsync(message, cancellationToken);
-            return shredded with { CarriedBy = shredder.Name, Sent = false };
+            var shredded = await shredder.SendAsync(
+                message with { ShreddedBecause = reason }, cancellationToken);
+
+            return shredded with { CarriedBy = shredder.Name, Sent = false, Reason = reason };
         }
 
         var result = await real.SendAsync(message with
@@ -143,6 +161,40 @@ public sealed class AllowListCourier(
             Bcc = [.. message.Bcc.Where(allowed.Allows)]
         }, cancellationToken);
 
-        return result with { PastAllowList = pastTheList };
+        return result with
+        {
+            Reason = reason,
+            RemovedCopies =
+            [
+                .. message.Cc.Concat(message.Bcc)
+                    .Where(x => !allowed.Allows(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+            ]
+        };
+    }
+
+    /// <summary>
+    /// Whether the message is really sent, and why or why not. An empty list sends everything
+    /// and has no reason to give.
+    /// </summary>
+    private (bool Sends, DeliveryReason? Reason) Decide(CourierMessage message)
+    {
+        if (allowed.IsOpen)
+            return (true, null);
+
+        if (allowed.EntryFor(message.To) is { } entry)
+            return (true, new DeliveryReason(DeliveryReason.AllowedRecipient, entry));
+
+        if (always?.Covers(message) == true)
+            return (true, new DeliveryReason(DeliveryReason.AlwaysDelivered, message.Tag?.Trim()));
+
+        // The rule is there and the mail still did not go, which is the one a tester would
+        // otherwise take for a fault.
+        if (always?.Names(message) == true)
+            return (false, new DeliveryReason(
+                DeliveryReason.NotAlone, message.DispatchSize.ToString(CultureInfo.InvariantCulture)));
+
+        return (false, new DeliveryReason(
+            DeliveryReason.NotAllowed, string.IsNullOrWhiteSpace(message.Tag) ? null : message.Tag.Trim()));
     }
 }

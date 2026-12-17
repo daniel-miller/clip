@@ -110,8 +110,14 @@ export interface Delivery {
   attempts: number;
   courier: string | null;
   courierMessageId: string | null;
-  /** The message reached a recipient off the allow-list, because its client's tag is always delivered. */
-  pastAllowList: boolean;
+  /**
+   * Why the message was sent or shredded. Null where every message is sent, before it is handed
+   * over, and for a delivery made before Clip recorded it.
+   */
+  reason: string | null;
+  reasonDetail: string | null;
+  /** The cc and bcc addresses left out of the message, because they are not on the allowed list. */
+  removedCopies: string[];
   error: string | null;
   sentAt: string | null;
   settledAt: string | null;
@@ -315,6 +321,9 @@ export interface ShreddedMessage {
   bcc: string[];
   subject: string | null;
   tag: string | null;
+  /** Why it was shredded. Null on a message shredded before Clip recorded it. */
+  reason: string | null;
+  reasonDetail: string | null;
 }
 
 export interface ShreddedList {

@@ -269,11 +269,17 @@ public sealed class OperatorActionTests : IClassFixture<ClipApiFactory>, IClassF
         var dispatch = await Submit("retried-whole");
         _courier.Answer = message => message.To.Contains("person1")
             ? CourierResult.Refused("401 Forbidden")
-            : CourierResult.Queued($"<{message.DeliveryId:N}@fake>");
+            : CourierResult.Queued($"<{message.DeliveryId:N}@fake>") with
+            {
+                Reason = new DeliveryReason(DeliveryReason.AllowedRecipient, "@example.org"),
+                RemovedCopies = ["boss@real-customer.example"]
+            };
         await Pump().RunOnceAsync();
 
         var browser = await SignedIn();
         var deliveries = await Deliveries(browser, dispatch.DispatchId);
+        Assert.Equal("@example.org", deliveries[1].ReasonDetail);
+        Assert.Equal(["boss@real-customer.example"], deliveries[1].RemovedCopies);
 
         // The second was taken by the courier and then bounced.
         var bounced = await _app!.CreateClient().PostAsync(
@@ -302,6 +308,11 @@ public sealed class OperatorActionTests : IClassFixture<ClipApiFactory>, IClassF
         Assert.Equal(DeliveryStatus.Pending, one.Status);
         Assert.Null(one.SentAt);
         Assert.Null(one.SettledAt);
+
+        // Why it was sent the first time says nothing about the next: Clip decides again.
+        Assert.Null(one.Reason);
+        Assert.Null(one.ReasonDetail);
+        Assert.Empty(one.RemovedCopies);
     }
 
     [Fact]

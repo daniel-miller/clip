@@ -198,6 +198,9 @@ CREATE TABLE public.delivery (
     delivery_sent_at timestamp with time zone,
     delivery_settled_at timestamp with time zone,
     delivery_is_past_allow_list boolean DEFAULT false NOT NULL,
+    delivery_reason character varying(30),
+    delivery_reason_detail text,
+    delivery_removed_copies text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT ck_delivery_status CHECK (((delivery_status)::text = ANY ((ARRAY['pending'::character varying, 'sending'::character varying, 'queued'::character varying, 'delivered'::character varying, 'failed'::character varying, 'rejected'::character varying, 'cancelled'::character varying, 'shredded'::character varying])::text[])))
 );
 
@@ -312,6 +315,27 @@ COMMENT ON COLUMN public.delivery.delivery_settled_at IS 'When the courier says 
 --
 
 COMMENT ON COLUMN public.delivery.delivery_is_past_allow_list IS 'True when the message reached a recipient who is not on the deployment''s allow-list, because Clip:Couriers:AlwaysDeliver names the client and tag of its dispatch.';
+
+
+--
+-- Name: COLUMN delivery.delivery_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.delivery.delivery_reason IS 'Why the message was sent or shredded: allowed-recipient, always-delivered, not-allowed, not-alone or shredder. Null where every message is sent, before the message is handed over, and for a delivery older than this column.';
+
+
+--
+-- Name: COLUMN delivery.delivery_reason_detail; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.delivery.delivery_reason_detail IS 'What the reason turned on. The allow-list entry for allowed-recipient, the tag for always-delivered and not-allowed, the number of messages in the dispatch for not-alone.';
+
+
+--
+-- Name: COLUMN delivery.delivery_removed_copies; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.delivery.delivery_removed_copies IS 'The cc and bcc addresses left out of a message that was sent, because the allow-list does not hold them.';
 
 
 --

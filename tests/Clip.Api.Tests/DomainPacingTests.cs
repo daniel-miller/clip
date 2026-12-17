@@ -38,6 +38,22 @@ public sealed class RecipientAllowListTests
         Assert.False(list.IsOpen);
         Assert.Equal(expected, list.Allows(recipient));
     }
+
+    [Theory]
+    [InlineData("\"The Tester\" <TESTER@example.org>", "tester@example.org")]
+    [InlineData("anyone@GLOBEX.example", "@globex.example")]
+    [InlineData("boss@globex.example", "boss@globex.example")]     // the address before its domain
+    [InlineData("other@example.org", null)]
+    public void It_names_the_entry_that_holds_a_recipient(string recipient, string? expected)
+    {
+        var list = new RecipientAllowList([" tester@example.org ", "@globex.example", "boss@globex.example"]);
+
+        Assert.Equal(expected, list.EntryFor(recipient));
+    }
+
+    [Fact]
+    public void An_empty_list_has_no_entry_to_name() =>
+        Assert.Null(new RecipientAllowList([]).EntryFor("anyone@anywhere.example"));
 }
 
 public sealed class AllowListCourierTests
@@ -71,6 +87,38 @@ public sealed class AllowListCourierTests
         Assert.Equal(["tester@example.org"], sent.Cc);
         Assert.Empty(sent.Bcc);
         Assert.Empty(shredder.Sent);
+
+        // It says which entry let the message through, and who was left off it.
+        Assert.Equal(new DeliveryReason(DeliveryReason.AllowedRecipient, "tester@example.org"), result.Reason);
+        Assert.Equal(["boss@real-customer.example", "audit@real-customer.example"], result.RemovedCopies);
+    }
+
+    [Fact]
+    public async Task An_empty_list_sends_to_everyone_and_gives_no_reason()
+    {
+        var real = new FakeCourier();
+        var courier = new AllowListCourier(real, new FakeCourier { Sends = false }, new RecipientAllowList([]));
+
+        var result = await courier.SendAsync(To("customer@real-customer.example"));
+
+        Assert.Equal(["boss@real-customer.example", "tester@example.org"], Assert.Single(real.Sent).Cc);
+        Assert.Null(result.Reason);
+        Assert.Empty(result.RemovedCopies);
+    }
+
+    [Fact]
+    public async Task A_copy_left_out_twice_is_named_once()
+    {
+        var courier = new AllowListCourier(
+            new FakeCourier(), new FakeCourier { Sends = false }, new RecipientAllowList(["tester@example.org"]));
+
+        var result = await courier.SendAsync(To("tester@example.org") with
+        {
+            Cc = ["boss@real-customer.example"],
+            Bcc = ["Boss@real-customer.example"]
+        });
+
+        Assert.Equal(["boss@real-customer.example"], result.RemovedCopies);
     }
 
     [Fact]
@@ -86,6 +134,8 @@ public sealed class AllowListCourierTests
         Assert.Equal("shredder", result.CarriedBy);
         Assert.False(result.Sent);
         Assert.EndsWith("@shredder.invalid>", result.MessageId);
+        Assert.Equal(new DeliveryReason(DeliveryReason.NotAllowed), result.Reason);
+        Assert.Empty(result.RemovedCopies);
         Assert.Empty(real.Sent);
     }
 
@@ -107,7 +157,8 @@ public sealed class AllowListCourierTests
         var result = await courier.SendAsync(Reset("customer@real-customer.example"));
 
         Assert.True(result.Accepted);
-        Assert.True(result.PastAllowList);
+        Assert.Equal(new DeliveryReason(DeliveryReason.AlwaysDelivered, "password-reset"), result.Reason);
+        Assert.Equal(["boss@real-customer.example", "audit@real-customer.example"], result.RemovedCopies);
         Assert.Null(result.CarriedBy);
         Assert.Null(result.Sent);
 
@@ -120,12 +171,19 @@ public sealed class AllowListCourierTests
     }
 
     [Theory]
-    [InlineData("mailer", "password-reset", 2)]     // a mailout that carries the tag
-    [InlineData("learning", "password-reset", 1)]   // another client's tag of the same name
-    [InlineData("mailer", "newsletter", 1)]         // another of the client's tags
-    [InlineData("mailer", null, 1)]                 // no tag at all
-    [InlineData(null, "password-reset", 0)]         // a courier test, which has no dispatch
-    public async Task Mail_no_rule_covers_is_still_shredded(string? client, string? tag, int size)
+    // A mailout that carries the tag.
+    [InlineData("mailer", "password-reset", 40, DeliveryReason.NotAlone, "40")]
+    // Another client's tag of the same name.
+    [InlineData("learning", "password-reset", 1, DeliveryReason.NotAllowed, "password-reset")]
+    // Another of the client's tags.
+    [InlineData("mailer", "newsletter", 1, DeliveryReason.NotAllowed, "newsletter")]
+    // No tag at all.
+    [InlineData("mailer", null, 1, DeliveryReason.NotAllowed, null)]
+    [InlineData("mailer", " ", 1, DeliveryReason.NotAllowed, null)]
+    // A courier test, which has no dispatch.
+    [InlineData(null, "password-reset", 0, DeliveryReason.NotAllowed, "password-reset")]
+    public async Task Mail_no_rule_covers_is_still_shredded_and_says_why(
+        string? client, string? tag, int size, string code, string? detail)
     {
         var real = new FakeCourier();
         var shredder = new FakeCourier { Sends = false };
@@ -136,8 +194,10 @@ public sealed class AllowListCourierTests
 
         Assert.Equal("fake", result.CarriedBy);
         Assert.False(result.Sent);
-        Assert.False(result.PastAllowList);
-        Assert.Single(shredder.Sent);
+        Assert.Equal(new DeliveryReason(code, detail), result.Reason);
+
+        // The shredder is told, so the file it keeps says why too.
+        Assert.Equal(result.Reason, Assert.Single(shredder.Sent).ShreddedBecause);
         Assert.Empty(real.Sent);
     }
 
@@ -150,7 +210,7 @@ public sealed class AllowListCourierTests
 
         var result = await courier.SendAsync(Reset("tester@example.org"));
 
-        Assert.False(result.PastAllowList);
+        Assert.Equal(DeliveryReason.AllowedRecipient, result.Reason?.Code);
         Assert.Single(real.Sent);
     }
 
@@ -368,10 +428,61 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         Assert.Equal("shredded:shredder:false", Outcomes(other));
         Assert.Equal("person1@example.org", Assert.Single(_courier.Sent).To);
 
-        // An operator reading the dispatch sees why a stranger's mail was not shredded.
-        var page = await new OperatorReader(_database.DataSource!)
-            .ListDeliveriesAsync(reset, null, null, 1, 10);
-        Assert.True(Assert.Single(page!.Items).PastAllowList);
+        // Whoever reads the dispatch sees why a stranger's mail was not shredded, and why a
+        // mailout with the same tag was.
+        Assert.Equal("always-delivered/password-reset", await Reasons(reset));
+        Assert.Equal("not-alone/2,not-alone/2", await Reasons(mailout));
+        Assert.Equal("not-allowed/password-reset", await Reasons(other));
+    }
+
+    [Fact]
+    public async Task A_delivery_sent_without_its_copies_names_them()
+    {
+        if (NoDatabase) return;
+        var dispatchId = await Submit("without-copies", "mg.globex.example", 1);
+        Execute(
+            $"""
+            update public.delivery
+            set delivery_cc = array['boss@real-customer.example', 'tester@example.org']
+            where dispatch_id = '{dispatchId}'
+            """);
+
+        var guarded = new AllowListCourier(
+            _courier, new FakeCourier { Sends = false },
+            new RecipientAllowList(["person1@example.org", "tester@example.org"]));
+
+        Assert.Equal(1, await Pump(new Fixed(guarded)).RunOnceAsync());
+
+        var delivery = Assert.Single(await Deliveries(dispatchId));
+        Assert.Equal(DeliveryReason.AllowedRecipient, delivery.Reason);
+        Assert.Equal("person1@example.org", delivery.ReasonDetail);
+        Assert.Equal(["boss@real-customer.example"], delivery.RemovedCopies);
+    }
+
+    [Fact]
+    public async Task With_the_shredder_in_force_every_delivery_says_so()
+    {
+        if (NoDatabase) return;
+        var dispatchId = await Submit("all-shredded", "mg.globex.example", 2, "password-reset");
+
+        var shredder = new ShredderCourier(new ShredderOptions(), NullLogger<ShredderCourier>.Instance);
+        Assert.Equal(2, await Pump(new Fixed(shredder)).RunOnceAsync());
+
+        Assert.Equal("shredder/,shredder/", await Reasons(dispatchId));
+    }
+
+    [Fact]
+    public async Task Where_everything_is_sent_there_is_no_reason_to_give()
+    {
+        if (NoDatabase) return;
+        var dispatchId = await Submit("open", "mg.globex.example", 1);
+
+        Assert.Equal(1, await Pump().RunOnceAsync());
+
+        var delivery = Assert.Single(await Deliveries(dispatchId));
+        Assert.Equal("queued", delivery.Status);
+        Assert.Null(delivery.Reason);
+        Assert.Empty(delivery.RemovedCopies);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -384,6 +495,14 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
             ',' order by delivery_number)
         from public.delivery where dispatch_id = $1
         """, dispatchId);
+
+    private async Task<List<OperatorDelivery>> Deliveries(Guid dispatchId) =>
+        (await new OperatorReader(_database.DataSource!)
+            .ListDeliveriesAsync(dispatchId, null, null, 1, 10))!.Items;
+
+    /// <summary>Why each delivery of a dispatch was sent or shredded, as code/detail, in order.</summary>
+    private async Task<string> Reasons(Guid dispatchId) =>
+        string.Join(",", (await Deliveries(dispatchId)).Select(x => $"{x.Reason}/{x.ReasonDetail}"));
 
     private sealed class Fixed(ICourier courier) : ICourierSource
     {

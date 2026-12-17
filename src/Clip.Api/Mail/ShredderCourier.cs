@@ -68,8 +68,15 @@ public sealed class ShredderCourier(ShredderOptions options, ILogger<ShredderCou
             message.Subject,
             written is null ? "Not written to disk." : $"Written to {written}.");
 
-        return Task.FromResult(CourierResult.Queued(messageId));
+        return Task.FromResult(CourierResult.Queued(messageId) with { Reason = Reason(message) });
     }
+
+    /// <summary>
+    /// Why the message came here: what whoever passed it on said, or else that the shredder is
+    /// the courier in force.
+    /// </summary>
+    private static DeliveryReason Reason(CourierMessage message) =>
+        message.ShreddedBecause ?? new DeliveryReason(DeliveryReason.Shredder);
 
     /// <summary>Writes the message as a file, and returns where, or null if disabled.</summary>
     private string? Write(CourierMessage message, string messageId)
@@ -207,7 +214,9 @@ public sealed class ShredderCourier(ShredderOptions options, ILogger<ShredderCou
             cc = message.Cc,
             bcc = message.Bcc,
             subject = message.Subject,
-            tag = message.Tag
+            tag = message.Tag,
+            reason = Reason(message).Code,
+            reasonDetail = Reason(message).Detail
         });
 
         // No newlines and no "--", so the comment cannot be closed early by anything it carries.

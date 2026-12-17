@@ -348,9 +348,32 @@ instead of reaching everyone in the copied list. The message's cc and bcc are st
 the list. A rule names one client, so another client's tag of the same name is not covered.
 Client and tag are matched without regard to case.
 
-A delivery sent this way is marked `pastAllowList`, and the delivery panel says why it was not
-shredded. The couriers page lists the rules. A rule with no client or no tag stops the API at
-startup, and the rules change nothing while `AllowedRecipients` is empty.
+The couriers page lists the rules. A rule with no client or no tag stops the API at startup, and
+the rules change nothing while `AllowedRecipients` is empty.
+
+### Why a message was sent or shredded
+
+Someone testing sees one message arrive and another not, and a manager cannot open the couriers
+page to find out why. So each delivery records its reason, and the web app shows it to operators
+and managers alike: beside each recipient on a dispatch's page, in the delivery panel, and on the
+shredded mail page.
+
+| `reason` | The message was | Because | `reasonDetail` |
+|---|---|---|---|
+| `allowed-recipient` | sent | `AllowedRecipients` holds the recipient | The entry that holds them |
+| `always-delivered` | sent | An `AlwaysDeliver` rule names its client and tag | The tag |
+| `not-allowed` | shredded | The recipient is not on the list, and no rule names its client and tag | The tag, or null when it has none |
+| `not-alone` | shredded | A rule names its client and tag, but its dispatch holds more than one message | How many messages |
+| `shredder` | shredded | The shredder is the active courier | Null |
+
+`removedCopies` names the cc and bcc addresses a sent message went without, because the list does
+not hold them.
+
+The reason is recorded when Clip decides, so it stays true after the settings change. Where
+everything is sent there is nothing to decide, and the reason is null. It is also null on a
+delivery made before Clip recorded reasons.
+
+### Testing a courier
 
 To prove a courier works from a domain, post a test with a client key. It sends one fixed
 message and records nothing, and the courier named does not have to be the active one:
