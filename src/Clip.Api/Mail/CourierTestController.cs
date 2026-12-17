@@ -24,6 +24,11 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
     /// checking a Mailgun key from an environment whose active courier destroys mail, without
     /// switching that environment over to Mailgun to do it.
     /// </para>
+    /// <para>
+    /// The allow-list still applies, so on a test environment a message to an address it does
+    /// not hold is shredded. The answer says what happened to this message, and why, rather
+    /// than what the courier can do, since a test that was shredded proves nothing about a key.
+    /// </para>
     /// </remarks>
     [HttpPost("couriers/{name}/test")]
     [ProducesResponseType(typeof(CourierTestResponse), StatusCodes.Status200OK)]
@@ -88,7 +93,9 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
         return Ok(new CourierTestResponse
         {
             Courier = courier.Name,
-            Sends = courier.Sends,
+            Sends = result.Sent ?? courier.Sends,
+            Reason = result.Reason?.Code,
+            ReasonDetail = result.Reason?.Detail,
             Domain = domain,
             To = to,
             Accepted = result.Accepted,
@@ -120,8 +127,20 @@ public sealed class CourierTestResponse
 {
     public string Courier { get; set; } = string.Empty;
 
-    /// <summary>False when the courier destroys mail, so an accepted message went nowhere.</summary>
+    /// <summary>
+    /// Whether the message really left Clip. False when the courier destroys mail, or when the
+    /// allow-list does not hold the address, so an accepted message went nowhere.
+    /// </summary>
     public bool Sends { get; set; }
+
+    /// <summary>
+    /// Why the message was sent or shredded, as a delivery would record it. Null where the
+    /// courier sends to everyone.
+    /// </summary>
+    public string? Reason { get; set; }
+
+    /// <summary>What the reason turned on, such as the allow-list entry.</summary>
+    public string? ReasonDetail { get; set; }
 
     public string Domain { get; set; } = string.Empty;
 

@@ -180,7 +180,8 @@ log file is not open yet when configuration fails.
 - [ ] **Grant each client its domains** with the CLI (see below). A domain Clip holds a key
   for is still closed to a client that has not been granted it.
 - [ ] **Prove it** with `POST /api/couriers/mailgun/test`, which sends one fixed message from
-  a domain to an address and records nothing.
+  a domain to an address and records nothing. On test, send it to an address in
+  `AllowedRecipients`: any other is shredded, and the answer says `sends: false`.
 - [ ] **Have Mailgun report back.** Set `WebhookSigningKey`, then in Mailgun add
   `https://<host>/api/couriers/mailgun/events` to each sending domain's webhooks for delivered,
   permanent failure and temporary failure. Without this every delivery stays `queued`. The

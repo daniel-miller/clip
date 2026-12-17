@@ -36,6 +36,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         Assert.NotNull(result);
         Assert.Equal("shredder", result.Courier);
         Assert.False(result.Sends);
+        Assert.Equal("shredder", result.Reason);
         Assert.True(result.Accepted);
         Assert.EndsWith("@shredder.invalid>", result.MessageId);
 
@@ -60,6 +61,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         var result = await response.Content.ReadFromJsonAsync<CourierTestResponse>();
         Assert.NotNull(result);
         Assert.True(result.Sends);
+        Assert.Null(result.Reason);
         Assert.True(result.Accepted);
         Assert.Equal("<1@mg.globex.example>", result.MessageId);
 
@@ -67,6 +69,43 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         Assert.Equal("me@example.org", _mailgun.Fields["to"]);
         Assert.Equal("\"Clip test (Globex Mail)\" <noreply@mg.globex.example>", _mailgun.Fields["from"]);
         Assert.Equal("clip-test", _mailgun.Fields["o:tag"]);
+        Assert.Empty(_folder.Files());
+    }
+
+    [Fact]
+    public async Task A_mailgun_test_to_an_address_off_the_allowed_list_says_it_was_shredded()
+    {
+        var response = await Post(
+            "mailgun", new { domain = "mg.globex.example", to = "me@example.org" }, ["@globex.example"]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<CourierTestResponse>();
+        Assert.NotNull(result);
+        Assert.Equal("mailgun", result.Courier);
+        Assert.False(result.Sends);
+        Assert.Equal("not-allowed", result.Reason);
+        Assert.Equal("clip-test", result.ReasonDetail);
+        Assert.Equal(0, _mailgun.Calls);
+
+        var written = File.ReadAllText(Assert.Single(_folder.Files()));
+        Assert.Contains("To:       me@example.org", written);
+    }
+
+    [Fact]
+    public async Task A_mailgun_test_to_an_allowed_address_says_why_it_was_sent()
+    {
+        var response = await Post(
+            "mailgun", new { domain = "mg.globex.example", to = "me@example.org" }, ["@example.org"]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<CourierTestResponse>();
+        Assert.NotNull(result);
+        Assert.True(result.Sends);
+        Assert.Equal("allowed-recipient", result.Reason);
+        Assert.Equal("@example.org", result.ReasonDetail);
+        Assert.Equal("me@example.org", _mailgun.Fields["to"]);
         Assert.Empty(_folder.Files());
     }
 
@@ -134,7 +173,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private HttpClient Client() =>
+    private HttpClient Client(string[]? allowed = null) =>
         _factory
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
@@ -144,7 +183,8 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
                 {
                     Active = Couriers.Shredder,
                     Shredder = { Path = _folder.Path },
-                    Mailgun = { Domains = [new() { Domain = "mg.globex.example", ApiKey = "key-mailer" }] }
+                    Mailgun = { Domains = [new() { Domain = "mg.globex.example", ApiKey = "key-mailer" }] },
+                    AllowedRecipients = [.. allowed ?? []]
                 });
 
                 services.AddHttpClient(Couriers.HttpClientName)
@@ -152,7 +192,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
             }))
             .CreateClient();
 
-    private Task<HttpResponseMessage> Post(string courier, object body)
+    private Task<HttpResponseMessage> Post(string courier, object body, string[]? allowed = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"couriers/{courier}/test")
         {
@@ -160,7 +200,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         };
         request.Headers.Authorization = TestClients.Bearer();
 
-        return Client().SendAsync(request);
+        return Client(allowed).SendAsync(request);
     }
 
     private static async Task<ProblemDetails> Problem(HttpResponseMessage response)
