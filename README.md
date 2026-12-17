@@ -365,6 +365,7 @@ shredded mail page.
 | `not-allowed` | shredded | The recipient is not on the list, and no rule names its client and tag | The tag, or null when it has none |
 | `not-alone` | shredded | A rule names its client and tag, but its dispatch holds more than one message | How many messages |
 | `shredder` | shredded | The shredder is the active courier | Null |
+| `shredder-test` | shredded | A courier test named the shredder, whichever courier is active | Null |
 
 `removedCopies` names the cc and bcc addresses a sent message went without, because the list does
 not hold them.

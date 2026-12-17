@@ -87,7 +87,12 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
             Subject = "Clip courier test",
             Text = Wording(courier, client, domain),
             Html = $"<p>{Wording(courier, client, domain)}</p>",
-            Tag = "clip-test"
+            Tag = "clip-test",
+            // Without it the shredder would say the environment shreds all mail, which is not
+            // so when the shredder was only asked for by name.
+            ShreddedBecause = courier.Name == Couriers.Shredder
+                ? new DeliveryReason(DeliveryReason.ShredderTest)
+                : null
         }, cancellationToken);
 
         return Ok(new CourierTestResponse

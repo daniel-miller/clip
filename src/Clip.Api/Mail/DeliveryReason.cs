@@ -35,4 +35,10 @@ public sealed record DeliveryReason(string Code, string? Detail = null)
 
     /// <summary>Shredded: the shredder is the courier in force, so nothing is sent at all.</summary>
     public const string Shredder = "shredder";
+
+    /// <summary>
+    /// Shredded: a client tested the shredder by name. It is no delivery, and the shredder may
+    /// not be the courier in force.
+    /// </summary>
+    public const string ShredderTest = "shredder-test";
 }

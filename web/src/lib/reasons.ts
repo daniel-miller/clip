@@ -38,6 +38,8 @@ export function reasonText({ code, detail }: DeliveryReason): ReasonText | null 
       };
     case "shredder":
       return { before: "This environment was set to shred all mail" };
+    case "shredder-test":
+      return { before: "A courier test of the shredder, which sends nothing" };
     default:
       // A code from a newer API than this page: better nothing than a word nobody can read.
       return null;
