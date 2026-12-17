@@ -1,0 +1,14 @@
+/* Clip: indigo, the single accent. Matches Loom's base defaults, stated here so the app reads
+   its accent from its own palette file, as every Loom app does. */
+
+@theme static {
+  --color-primary: oklch(0.47 0.22 273);
+  --color-primary-foreground: oklch(0.985 0 0);
+  --color-link: oklch(0.47 0.22 273);
+}
+
+.dark {
+  --color-primary: oklch(0.62 0.2 273);
+  --color-primary-foreground: oklch(0.985 0 0);
+  --color-link: oklch(0.72 0.16 269);
+}

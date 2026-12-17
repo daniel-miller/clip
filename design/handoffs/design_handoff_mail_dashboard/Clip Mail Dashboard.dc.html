@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip mail dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Geist+Mono:wght@400..600&display=swap"></link>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"></link>
+<style>
+  body { margin: 0; background: #ffffff; color: oklch(0.32 0.03 258);
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px; line-height: 22.4px; font-feature-settings: "cv11"; }
+  a { color: oklch(0.47 0.22 273); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 2px solid oklch(0.47 0.22 273); outline-offset: 2px; }
+  .mono { font-family: 'Geist Mono', ui-monospace, monospace; }
+  .num { font-variant-numeric: tabular-nums; }
+  .eyebrow { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: oklch(0.55 0.03 258); }
+  .tile:hover { background: oklch(0.97 0.005 255); text-decoration: none; }
+  .t-row:hover { background: oklch(0.985 0.003 255); }
+</style>
+</helmet>
+
+<div style="max-width: 1280px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px;">
+
+  <!-- Mock-up control: not part of the UI -->
+  <div data-screen-label="Mock-up state" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px dashed oklch(0.87 0.01 255); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: oklch(0.55 0.03 258);">
+    <span>Mock-up state (not part of the page)</span>
+    <div role="group" aria-label="Mock-up state" style="display: inline-flex; background: oklch(0.97 0.005 255); border-radius: 8px; padding: 3px; gap: 2px;">
+      <sc-for list="{{ scenarios }}" as="s" hint-placeholder-count="3">
+        <button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="height: 26px; border: none; border-radius: 6px; padding: 0 10px; font-size: 13px; font-weight: 500; cursor: pointer; background: {{ s.bg }}; color: {{ s.fg }}; box-shadow: {{ s.shadow }};">{{ s.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <!-- Page header -->
+  <div data-screen-label="Header">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; color: oklch(0.21 0.04 265);">Dashboard</h1>
+      <i class="fa-solid fa-lock" aria-hidden="true" style="font-size: 13px; color: oklch(0.55 0.03 258);"></i>
+    </div>
+    <div style="font-size: 15px; color: oklch(0.55 0.03 258); margin-top: 4px;">Mail handed to Clip by 1 client, and what became of it</div>
+  </div>
+
+  <!-- Health -->
+  <section data-screen-label="Mail flow" aria-label="Mail flow" style="border: 1px solid {{ healthBorder }}; border-radius: 12px; overflow: hidden;">
+    <div style="padding: 16px; display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; background: {{ healthBg }};">
+      <span style="flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 3px 8px; background: {{ badgeBg }}; color: {{ badgeFg }};"><i class="{{ badgeIcon }}" aria-hidden="true" style="font-size: 11px;"></i>{{ badgeText }}</span>
+      <div style="flex: 1; min-width: 280px;">
+        <div style="font-size: 16px; line-height: 24px; font-weight: 600; color: oklch(0.21 0.04 265);">{{ headline }}</div>
+        <div style="font-size: 14px; line-height: 20px; color: oklch(0.55 0.03 258); margin-top: 2px;">{{ detail }}</div>
+      </div>
+      <sc-if value="{{ hasActions }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a href="#" style="height: 32px; box-sizing: border-box; border: 1px solid oklch(0.87 0.01 255); background: #ffffff; border-radius: 8px; padding: 0 12px; font-size: 14px; font-weight: 500; color: oklch(0.32 0.03 258); display: inline-flex; align-items: center; gap: 8px;" style-hover="background: oklch(0.97 0.005 255); text-decoration: none;">Review held dispatches</a>
+          <a href="#" style="height: 32px; box-sizing: border-box; border: none; background: oklch(0.47 0.22 273); border-radius: 8px; padding: 0 12px; font-size: 14px; font-weight: 500; color: #ffffff; display: inline-flex; align-items: center; gap: 8px;" style-hover="opacity: 0.9; text-decoration: none;">Review failures</a>
+        </div>
+      </sc-if>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); border-top: 1px solid oklch(0.92 0.008 255);">
+      <sc-for list="{{ now }}" as="n" hint-placeholder-count="4">
+        <a class="tile" href="#" title="{{ n.tip }}" style="padding: 14px 16px; border-left: {{ n.divider }}; display: flex; flex-direction: column; gap: 2px; color: inherit; position: relative;">
+          <span style="font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">{{ n.label }}</span>
+          <span class="{{ n.cls }}" style="font-size: {{ n.size }}; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; color: {{ n.color }};">{{ n.value }}</span>
+          <span style="font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258);">{{ n.note }}</span>
+          <i class="fa-solid fa-chevron-right" aria-hidden="true" style="position: absolute; right: 14px; top: 16px; font-size: 10px; color: oklch(0.55 0.03 258); opacity: 0.6;"></i>
+        </a>
+      </sc-for>
+    </div>
+    <div style="padding: 8px 16px; border-top: 1px solid oklch(0.92 0.008 255); background: oklch(0.985 0.003 255); font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258);">As of 09:58 MDT · refreshes every 30 seconds</div>
+  </section>
+
+  <!-- Submitted -->
+  <section data-screen-label="Submitted" aria-labelledby="submitted-h" style="display: flex; flex-direction: column; gap: 10px;">
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <h2 id="submitted-h" class="eyebrow" style="margin: 0; flex: 1;">Submitted in the last {{ rangeLabel }}</h2>
+      <div role="group" aria-label="Period" style="display: inline-flex; background: oklch(0.97 0.005 255); border-radius: 8px; padding: 3px; gap: 2px;">
+        <sc-for list="{{ ranges }}" as="g" hint-placeholder-count="3">
+          <button type="button" onClick="{{ g.pick }}" aria-pressed="{{ g.on }}" style="height: 28px; border: none; border-radius: 6px; padding: 0 12px; font-size: 14px; font-weight: 500; cursor: pointer; background: {{ g.bg }}; color: {{ g.fg }}; box-shadow: {{ g.shadow }};">{{ g.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="border: 1px solid oklch(0.92 0.008 255); border-radius: 12px; overflow: hidden;">
+      <sc-if value="{{ idle }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 32px 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+          <i class="fa-solid fa-inbox" aria-hidden="true" style="font-size: 18px; color: oklch(0.55 0.03 258); opacity: 0.7;"></i>
+          <div style="font-weight: 500; color: oklch(0.21 0.04 265);">No mail was submitted in the last {{ rangeLabel }}</div>
+          <div style="font-size: 14px; color: oklch(0.55 0.03 258);">{{ idleNote }}</div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ busy }}" hint-placeholder-val="{{ true }}">
+        <!-- Flow -->
+        <div style="padding: 16px; display: flex; align-items: stretch; gap: 0; flex-wrap: wrap;">
+          <a class="tile" href="#" title="Batches a client handed to Clip; one dispatch can hold many messages" style="flex: 1 1 140px; padding: 4px 16px 4px 0; color: inherit; display: flex; flex-direction: column; gap: 2px;">
+            <span style="font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Dispatches</span>
+            <span class="num" style="font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.025em; color: oklch(0.21 0.04 265);">{{ f.dispatches }}</span>
+          </a>
+          <div aria-hidden="true" style="display: flex; align-items: center; padding: 0 12px; color: oklch(0.55 0.03 258); opacity: 0.5;"><i class="fa-solid fa-arrow-right" style="font-size: 13px;"></i></div>
+          <a class="tile" href="#" title="Individual emails, one per recipient" style="flex: 1 1 140px; padding: 4px 16px; color: inherit; display: flex; flex-direction: column; gap: 2px;">
+            <span style="font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Messages</span>
+            <span class="num" style="font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.025em; color: oklch(0.21 0.04 265);">{{ f.messages }}</span>
+          </a>
+          <div aria-hidden="true" style="display: flex; align-items: center; padding: 0 12px; color: oklch(0.55 0.03 258); opacity: 0.5;"><i class="fa-solid fa-arrow-right" style="font-size: 13px;"></i></div>
+          <div style="flex: 3 1 360px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;">
+            <sc-for list="{{ outcomes }}" as="o" hint-placeholder-count="3">
+              <a class="tile" href="#" title="{{ o.tip }}" style="padding: 4px 16px; color: inherit; display: flex; flex-direction: column; gap: 2px;">
+                <span style="font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258); display: inline-flex; align-items: center; gap: 6px;"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: {{ o.swatch }};"></span>{{ o.label }}</span>
+                <span class="num" style="font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.025em; color: {{ o.color }};">{{ o.value }}</span>
+                <span class="num" style="font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258);">{{ o.pct }}</span>
+              </a>
+            </sc-for>
+          </div>
+        </div>
+        <div style="padding: 0 16px 16px;">
+          <div aria-hidden="true" style="display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; background: oklch(0.97 0.005 255);">
+            <sc-for list="{{ outcomes }}" as="o" hint-placeholder-count="3">
+              <div style="width: {{ o.width }}; background: {{ o.swatch }};"></div>
+            </sc-for>
+          </div>
+        </div>
+
+        <!-- Clients -->
+        <div style="border-top: 1px solid oklch(0.92 0.008 255);">
+          <table style="width: 100%; border-collapse: collapse; font-size: 15px;">
+            <caption style="text-align: left; padding: 14px 16px 8px; font-size: 16px; line-height: 1; font-weight: 600; color: oklch(0.21 0.04 265);">By client</caption>
+            <thead>
+              <tr style="border-bottom: 1px solid oklch(0.92 0.008 255);">
+                <th scope="col" style="text-align: left; padding: 8px 12px 8px 16px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Client</th>
+                <th scope="col" style="text-align: right; padding: 8px 12px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Dispatches</th>
+                <th scope="col" style="text-align: right; padding: 8px 12px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Messages</th>
+                <th scope="col" style="text-align: right; padding: 8px 12px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Delivered</th>
+                <th scope="col" style="text-align: right; padding: 8px 12px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Failed or rejected</th>
+                <th scope="col" style="text-align: left; padding: 8px 16px 8px 20px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Last submitted</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="t-row">
+                <td style="padding: 10px 12px 10px 16px;"><a href="#" style="font-weight: 500;">Example Mailer</a><div class="mono" style="font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258);">mailer</div></td>
+                <td class="num" style="padding: 10px 12px; text-align: right;">{{ f.dispatches }}</td>
+                <td class="num" style="padding: 10px 12px; text-align: right;">{{ f.messages }}</td>
+                <td class="num" style="padding: 10px 12px; text-align: right;">{{ f.delivered }}</td>
+                <td class="num" style="padding: 10px 12px; text-align: right; color: {{ failColor }}; font-weight: {{ failWeight }};">{{ f.failed }}</td>
+                <td style="padding: 10px 16px 10px 20px; white-space: nowrap;"><span class="mono" style="font-size: 14px;">{{ lastSubmitted }}</span><span style="font-size: 12px; color: oklch(0.55 0.03 258); margin-left: 6px;">{{ lastSubmittedNote }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </sc-if>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1000}, "scenario": {"editor": "enum", "options": ["idle", "busy", "problem"], "default": "idle"}}'>
+class Component extends DCLogic {
+  state = { scenario: null, range: "24h" };
+  renderVals() {
+    const S = this.state;
+    const sc = S.scenario || this.props.scenario || "idle";
+    const ink = "oklch(0.21 0.04 265)", muted = "oklch(0.55 0.03 258)", faint = "oklch(0.32 0.03 258 / 0.4)";
+    const primary = "oklch(0.47 0.22 273)", okText = "oklch(0.48 0.13 152)", amberText = "oklch(0.52 0.13 60)", redText = "oklch(0.5 0.2 27)";
+    const border = "oklch(0.92 0.008 255)";
+    const seg = on => ({ bg: on ? "#ffffff" : "transparent", fg: on ? ink : muted,
+      shadow: on ? "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)" : "none" });
+    const scenarios = [["idle", "Idle"], ["busy", "Busy, healthy"], ["problem", "Held and failing"]]
+      .map(([id, label]) => ({ label, on: sc === id, ...seg(sc === id), pick: () => this.setState({ scenario: id }) }));
+    const rangeMult = { "24h": 1, "7d": 6.4, "30d": 26.8 }[S.range];
+    const rangeLabel = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }[S.range];
+    const ranges = [["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"]]
+      .map(([id, label]) => ({ label, on: S.range === id, ...seg(S.range === id), pick: () => this.setState({ range: id }) }));
+    const fmt = n => Math.round(n).toLocaleString("en-US");
+
+    // Submitted figures per scenario (24-hour base)
+    const base = {
+      idle: { dispatches: 0, messages: 0, delivered: 0, failed: 0, sending: 0 },
+      busy: { dispatches: 18, messages: 642, delivered: 638, failed: 0, sending: 4 },
+      problem: { dispatches: 21, messages: 642, delivered: 573, failed: 31, sending: 38 }
+    }[sc];
+    const r = {};
+    for (const k in base) r[k] = k === "sending" ? base[k] : base[k] * rangeMult;
+    if (S.range !== "24h") r.delivered = r.messages - r.failed - r.sending;
+    const idle = r.messages === 0;
+    const pct = v => r.messages ? (v / r.messages * 100) : 0;
+    const pctLabel = v => { const p = pct(v); return r.messages ? (p > 0 && p < 1 ? "<1%" : p > 99 && p < 100 ? ">99%" : Math.round(p) + "%") + " of messages" : ""; };
+    const outcomes = [
+      { label: "Delivered", v: r.delivered, swatch: "oklch(0.62 0.14 152)", color: ink, tip: "Accepted by the recipient's mail server" },
+      { label: "Failed or rejected", v: r.failed, swatch: "oklch(0.6 0.2 27)", color: r.failed ? redText : faint, tip: "Bounced, refused, or gave up after retries" },
+      { label: "Not sent yet", v: r.sending, swatch: "oklch(0.72 0.03 258)", color: r.sending ? ink : faint, tip: "Pending, queued or sending" }
+    ].map(o => ({ ...o, value: fmt(o.v), pct: pctLabel(o.v), width: pct(o.v) + "%" }));
+
+    // Right now
+    const nowData = {
+      idle: { waiting: 0, held: 0, open: 0, oldest: "Nothing due" },
+      busy: { waiting: 4, held: 0, open: 2, oldest: "40 seconds ago" },
+      problem: { waiting: 38, held: 3, open: 1, oldest: "2 h 14 min ago" }
+    }[sc];
+    const nowTile = (label, v, warnIf, tip, note) => ({ label, tip, note,
+      value: typeof v === "number" ? fmt(v) : v, cls: typeof v === "number" ? "num" : "",
+      size: typeof v === "number" ? "24px" : "18px",
+      color: typeof v === "number" ? (v === 0 ? faint : (warnIf ? amberText : ink)) : (sc === "problem" ? amberText : ink) });
+    const now = [
+      nowTile("Waiting to send", nowData.waiting, false, "Messages in sealed dispatches not yet handed to the courier, including any scheduled for later", "Messages"),
+      nowTile("Held dispatches", nowData.held, nowData.held > 0, "Paused. Nothing more of them is sent.", nowData.held ? "Paused, needs review" : "None paused"),
+      nowTile("Open dispatches", nowData.open, false, "Still being filled by their client. Nothing is sent until sealed.", "Still being filled"),
+      nowTile("Oldest message due", nowData.oldest, false, "How long the longest-waiting due message has been due", sc === "problem" ? "Behind: over 5 minutes" : "Behind after 5 minutes")
+    ].map((t, i) => ({ ...t, divider: i ? "1px solid " + border : "none" }));
+
+    // Health strip
+    const health = {
+      idle: { badgeText: "All sent", badgeIcon: "fa-solid fa-check", badgeBg: "oklch(0.72 0.18 152 / 0.15)", badgeFg: okText,
+        headline: "Nothing is waiting to be sent", detail: "Last message sent 2026-11-30 14:12 MST, 2 weeks ago",
+        healthBg: "#ffffff", healthBorder: border, hasActions: false },
+      busy: { badgeText: "Sending", badgeIcon: "fa-solid fa-paper-plane", badgeBg: "oklch(0.47 0.22 273 / 0.12)", badgeFg: primary,
+        headline: "Messages are due and going out", detail: "4 messages waiting, oldest due 40 seconds ago. Last message sent 2026-12-14 09:57 MDT, 1 minute ago",
+        healthBg: "#ffffff", healthBorder: border, hasActions: false },
+      problem: { badgeText: "Behind", badgeIcon: "fa-solid fa-triangle-exclamation", badgeBg: "oklch(0.63 0.22 27 / 0.12)", badgeFg: redText,
+        headline: "A message has been due for 2 h 14 min and has not been sent", detail: "3 dispatches held and 31 messages failed in the last 24 hours. Last message sent 2026-12-14 09:41 MDT, 17 minutes ago",
+        healthBg: "oklch(0.63 0.22 27 / 0.04)", healthBorder: "oklch(0.63 0.22 27 / 0.35)", hasActions: true }
+    }[sc];
+
+    return {
+      scenarios, ranges, rangeLabel, ...health, now, outcomes, idle, busy: !idle,
+      idleNote: sc === "idle" ? "The last message went out 2 weeks ago. Pick a longer period to see earlier mail." : "",
+      f: { dispatches: fmt(r.dispatches), messages: fmt(r.messages), delivered: fmt(r.delivered), failed: fmt(r.failed) },
+      failColor: r.failed ? redText : faint, failWeight: r.failed ? 600 : 400,
+      lastSubmitted: sc === "problem" ? "2026-12-14 09:41" : "2026-12-14 09:57",
+      lastSubmittedNote: sc === "problem" ? "17 min ago" : "1 min ago"
+    };
+  }
+}
+</script>
+</body>
+</html>
