@@ -384,6 +384,11 @@ $body = @{ domain = 'mg.example.org'; to = 'you@example.org' } | ConvertTo-Json
 Invoke-RestMethod http://localhost:5155/couriers/mailgun/test -Method Post -Headers $headers -ContentType 'application/json' -Body $body
 ```
 
+The allow-list still applies. Where `AllowedRecipients` is set, a test to an address it does
+not hold is shredded like any other mail, and the answer says so: `sends` is false, and
+`reason` and `reasonDetail` are what a delivery would record. To prove a Mailgun key there,
+send the test to an address on the list.
+
 ## Submitting a dispatch
 
 A dispatch is one message going to many recipients. `POST /dispatches` takes it whole:
