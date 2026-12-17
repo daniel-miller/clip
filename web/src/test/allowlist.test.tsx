@@ -153,6 +153,7 @@ describe("reasonText", () => {
       "Recipient is not on the allowed list. Mail with this tag is always delivered only when it has one recipient, and this has 40",
     );
     expect(read("shredder")).toBe("This environment was set to shred all mail");
+    expect(read("shredder-test")).toBe("A courier test of the shredder, which sends nothing");
   });
 
   it("says nothing for a code it does not know", () => {

@@ -36,13 +36,14 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         Assert.NotNull(result);
         Assert.Equal("shredder", result.Courier);
         Assert.False(result.Sends);
-        Assert.Equal("shredder", result.Reason);
+        Assert.Equal("shredder-test", result.Reason);
         Assert.True(result.Accepted);
         Assert.EndsWith("@shredder.invalid>", result.MessageId);
 
         var written = File.ReadAllText(Assert.Single(_folder.Files()));
         Assert.Contains("To:       me@example.org", written);
         Assert.Contains("postmaster@mg.globex.example", written);
+        Assert.Contains("\"reason\":\"shredder-test\"", written);
         Assert.Equal(0, _mailgun.Calls);
     }
 
