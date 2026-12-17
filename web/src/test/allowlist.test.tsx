@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeliverySheet } from "@/components/DeliverySheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { reasonText } from "@/lib/reasons";
 import type { Couriers, Delivery } from "@/lib/types";
 import { CouriersPage } from "@/routes/CouriersPage";
 
@@ -30,7 +31,9 @@ const delivery: Delivery = {
   attempts: 1,
   courier: "mailgun",
   courierMessageId: "<1@mg.example.org>",
-  pastAllowList: true,
+  reason: "always-delivered",
+  reasonDetail: "password-reset",
+  removedCopies: [],
   error: null,
   sentAt: "2026-12-10T10:00:00Z",
   settledAt: "2026-12-10T10:00:05Z",
@@ -84,28 +87,75 @@ describe("CouriersPage", () => {
 });
 
 describe("DeliverySheet", () => {
-  const past = /Sent past it, because Clip always delivers this client's mail with this tag/;
-
-  it("says when a message reached a recipient off the allow-list", () => {
-    serve(couriers);
-    show(<DeliverySheet delivery={delivery} canSend onChanged={() => {}} onClose={() => {}} />);
-
-    expect(screen.getByText("Allow-list")).toBeInTheDocument();
-    expect(screen.getByText(past)).toBeInTheDocument();
-  });
-
-  it("says nothing about the allow-list for any other message", () => {
+  function sheet(changes: Partial<Delivery>) {
     serve(couriers);
     show(
       <DeliverySheet
-        delivery={{ ...delivery, pastAllowList: false }}
+        delivery={{ ...delivery, ...changes }}
         canSend
         onChanged={() => {}}
         onClose={() => {}}
       />,
     );
+  }
 
-    expect(screen.queryByText("Allow-list")).not.toBeInTheDocument();
-    expect(screen.queryByText(past)).not.toBeInTheDocument();
+  it("says why a message was sent, and names the tag in monospace", () => {
+    sheet({});
+
+    expect(screen.getByText("Why it was sent").nextSibling).toHaveTextContent(
+      "Mail tagged password-reset is always delivered",
+    );
+    expect(screen.getByText("password-reset")).toHaveClass("font-mono");
+    expect(screen.queryByText("Copies not sent")).not.toBeInTheDocument();
+  });
+
+  it("says why a message was shredded", () => {
+    sheet({ status: "shredded", reason: "not-allowed", reasonDetail: "newsletter" });
+
+    expect(screen.getByText("Why it was shredded").nextSibling).toHaveTextContent(
+      "Recipient is not on the allowed list, and mail tagged newsletter is not always delivered",
+    );
+  });
+
+  it("names the copies that were left out", () => {
+    sheet({ removedCopies: ["boss@example.com", "audit@example.com"] });
+
+    expect(screen.getByText("Copies not sent").nextSibling).toHaveTextContent(
+      "boss@example.com, audit@example.com",
+    );
+  });
+
+  it("gives no reason where there is none", () => {
+    sheet({ reason: null, reasonDetail: null });
+
+    expect(screen.queryByText(/^Why it was/)).not.toBeInTheDocument();
+  });
+});
+
+describe("reasonText", () => {
+  const read = (code: string, detail: string | null = null) => {
+    const text = reasonText({ code, detail });
+    return text && `${text.before}${text.token ?? ""}${text.after ?? ""}`;
+  };
+
+  it("words every reason the API records", () => {
+    expect(read("allowed-recipient", "@example.org")).toBe(
+      "Recipient is on the allowed list (@example.org)",
+    );
+    expect(read("always-delivered", "password-reset")).toBe(
+      "Mail tagged password-reset is always delivered",
+    );
+    expect(read("not-allowed", "newsletter")).toBe(
+      "Recipient is not on the allowed list, and mail tagged newsletter is not always delivered",
+    );
+    expect(read("not-allowed")).toBe("Recipient is not on the allowed list");
+    expect(read("not-alone", "40")).toBe(
+      "Recipient is not on the allowed list. Mail with this tag is always delivered only when it has one recipient, and this has 40",
+    );
+    expect(read("shredder")).toBe("This environment was set to shred all mail");
+  });
+
+  it("says nothing for a code it does not know", () => {
+    expect(read("something-newer")).toBeNull();
   });
 });

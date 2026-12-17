@@ -13,6 +13,7 @@ import {
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MessageFrame } from "@/components/MessageFrame";
 import { Fact, PageError, PageLoading } from "@/components/PageState";
+import { ReasonLine } from "@/components/ReasonLine";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api, post } from "@/lib/api";
 import { formatAbsolute } from "@/lib/dates";
@@ -229,10 +230,24 @@ export function DeliverySheet({
                   {delivery.settledAt ? formatAbsolute(delivery.settledAt) : "Not yet"}
                 </span>
               </Fact>
-              {delivery.pastAllowList && (
+              {delivery.reason && (
                 <div className="col-span-2">
-                  <Fact label="Allow-list">
-                    Sent past it, because Clip always delivers this client&apos;s mail with this tag
+                  <Fact
+                    label={
+                      delivery.status === "shredded" ? "Why it was shredded" : "Why it was sent"
+                    }
+                  >
+                    <ReasonLine reason={{ code: delivery.reason, detail: delivery.reasonDetail }} />
+                  </Fact>
+                </div>
+              )}
+              {delivery.removedCopies.length > 0 && (
+                <div className="col-span-2">
+                  <Fact label="Copies not sent">
+                    {delivery.removedCopies.join(", ")}
+                    <span className="text-muted-foreground block text-xs">
+                      Not on the allowed list, so left out of the message
+                    </span>
                   </Fact>
                 </div>
               )}

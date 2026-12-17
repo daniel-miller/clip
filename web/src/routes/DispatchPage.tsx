@@ -30,6 +30,7 @@ import {
   type FilterChip,
   type GridColumn,
 } from "@/components/SearchPage";
+import { ReasonLine } from "@/components/ReasonLine";
 import { StateBadge, StatusBadge } from "@/components/StatusBadge";
 import { SystemIdentifiers } from "@/components/SystemIdentifiers";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -47,11 +48,39 @@ import {
 
 const COLUMNS: GridColumn[] = [
   { key: "recipient", label: "Recipient" },
-  { key: "status", label: "Status", width: "130px" },
-  { key: "attempts", label: "Attempts", align: "end", width: "110px" },
-  { key: "changed", label: "Last change", width: "190px" },
-  { key: "error", label: "Error" },
+  { key: "status", label: "Status", width: "120px" },
+  { key: "attempts", label: "Attempts", align: "end", width: "100px" },
+  { key: "changed", label: "Last change", width: "185px" },
+  { key: "reason", label: "Reason", width: "36%" },
 ];
+
+/**
+ * Why a delivery is where it is: what went wrong when something did, and otherwise why Clip sent
+ * or shredded it. A reason wraps and is never cut short, since reading it is the point.
+ */
+function Why({ delivery }: { delivery: Delivery }) {
+  if (delivery.error)
+    return (
+      <div className="text-danger truncate" title={delivery.error}>
+        {delivery.error}
+      </div>
+    );
+
+  const copies = delivery.removedCopies.length;
+
+  return (
+    <div>
+      {delivery.reason && (
+        <ReasonLine reason={{ code: delivery.reason, detail: delivery.reasonDetail }} />
+      )}
+      {copies > 0 && (
+        <div className="text-muted-foreground text-xs" title={delivery.removedCopies.join(", ")}>
+          {plural(copies, "copy", "copies")} not sent
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** A value that is not there, said quietly so it does not read as data. */
 function Absent({ children }: { children: React.ReactNode }) {
@@ -182,7 +211,7 @@ function Deliveries({ dispatch }: { dispatch: Dispatch }) {
             onClearAll={filtering ? clearAll : undefined}
           />
         ) : (
-          <GridScroller minWidth={860}>
+          <GridScroller minWidth={940}>
             <GridHeader columns={COLUMNS} />
             <GridBody>
               {deliveries.data.items.map((delivery) => (
@@ -204,9 +233,7 @@ function Deliveries({ dispatch }: { dispatch: Dispatch }) {
                   <span className="font-mono text-xs whitespace-nowrap">
                     {formatAbsolute(delivery.settledAt ?? delivery.sentAt ?? delivery.updatedAt)}
                   </span>
-                  <div className="text-danger truncate" title={delivery.error ?? undefined}>
-                    {delivery.error}
-                  </div>
+                  <Why delivery={delivery} />
                 </GridRow>
               ))}
             </GridBody>

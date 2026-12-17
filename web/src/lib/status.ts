@@ -55,7 +55,7 @@ export const statusText: Record<DeliveryStatus, { label: string; tone: Tone; mea
   shredded: {
     label: "Shredded",
     tone: "secondary",
-    meaning: "Accepted by the courier that does not send. No mail left Clip.",
+    meaning: "Not sent, because this environment limits who its mail reaches.",
   },
 };
 

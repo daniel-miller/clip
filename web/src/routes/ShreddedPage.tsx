@@ -9,7 +9,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { MessageFrame } from "@/components/MessageFrame";
-import { PageError, PageLoading } from "@/components/PageState";
+import { Fact, PageError, PageLoading } from "@/components/PageState";
+import { ReasonLine } from "@/components/ReasonLine";
 import {
   GridBody,
   GridHeader,
@@ -28,9 +29,10 @@ import type { ShreddedFile, ShreddedList, ShreddedMessage } from "@/lib/types";
 
 const COLUMNS: GridColumn[] = [
   { key: "subject", label: "Subject" },
-  { key: "to", label: "To", width: "26%" },
-  { key: "from", label: "From", width: "22%" },
-  { key: "shredded", label: "Shredded", width: "170px" },
+  { key: "to", label: "To", width: "20%" },
+  { key: "from", label: "From", width: "18%" },
+  { key: "reason", label: "Reason", width: "28%" },
+  { key: "shredded", label: "Shredded", width: "185px" },
 ];
 
 function ShreddedSheet({
@@ -57,6 +59,13 @@ function ShreddedSheet({
                 Shredded on {formatAbsolute(message.writtenAt)}. It was never sent.
               </SheetDescription>
             </SheetHeader>
+            {message.reason && (
+              <dl>
+                <Fact label="Why it was shredded">
+                  <ReasonLine reason={{ code: message.reason, detail: message.reasonDetail }} />
+                </Fact>
+              </dl>
+            )}
             {file.isPending ? (
               <PageLoading rows={4} />
             ) : file.isError ? (
@@ -122,7 +131,7 @@ export function ShreddedPage() {
         ) : total === 0 ? (
           <SearchEmpty message="Nothing has been shredded" />
         ) : (
-          <GridScroller minWidth={900}>
+          <GridScroller minWidth={1040}>
             <GridHeader columns={COLUMNS} />
             <GridBody>
               {items.slice(start - 1, end).map((message) => (
@@ -144,6 +153,11 @@ export function ShreddedPage() {
                     )}
                   </div>
                   <div className="truncate">{message.from}</div>
+                  <div>
+                    {message.reason && (
+                      <ReasonLine reason={{ code: message.reason, detail: message.reasonDetail }} />
+                    )}
+                  </div>
                   <span className="font-mono text-xs whitespace-nowrap">
                     {formatAbsolute(message.writtenAt)}
                   </span>
