@@ -456,6 +456,46 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     }
 
     [Fact]
+    public async Task Shredded_mail_is_picked_out_by_the_parts_of_its_queues_name()
+    {
+        if (NoDatabase) return;
+        using var folder = new TemporaryFolder();
+        _couriers.Shredder.Path = folder.Path;
+        _couriers.Mailgun.QueueVariable = "queue-name";
+
+        var mine = await Shred(folder, await FirstDelivery((await Submit(TestClients.Key, "shredded", "Mailer mailout")).DispatchId), "dev-q1-east");
+        var theirs = await Shred(folder, await FirstDelivery((await Submit(LearningKey, "shredded", "Learning notice")).DispatchId), "prod-p1");
+        var test = await Shred(folder, Guid.Empty, "dev-p1");
+
+        var ana = await SignedIn("acme", "ticket-ana");
+        var ben = await SignedIn("globex", "ticket-ben");
+
+        // Until the deployment names the parts, no filter is offered.
+        Assert.Empty((await ana.GetFromJsonAsync<List<EventQueuePart>>("operator/shredded/queues"))!);
+
+        _couriers.Mailgun.QueueParts = ["Environment", "Partition"];
+
+        var parts = (await ana.GetFromJsonAsync<List<EventQueuePart>>("operator/shredded/queues"))!;
+        Assert.Equal(["Environment", "Partition"], parts.Select(x => x.Label));
+        Assert.Equal(["dev", "prod"], parts[0].Values);
+
+        // The second part is everything after the first separator, as it is for an event.
+        Assert.Equal(["p1", "q1-east"], parts[1].Values);
+
+        Assert.Equal(new[] { mine, test }.Order(), await ShreddedNames(ana, "queue1=dev"));
+        Assert.Equal([test], await ShreddedNames(ana, "queue1=dev&queue2=p1"));
+        Assert.Equal(new[] { theirs, test }.Order(), await ShreddedNames(ana, "queue2=p1"));
+        Assert.Empty(await ShreddedNames(ana, "queue1=staging"));
+
+        // A manager is offered only the values among their own, and given only their own.
+        var offered = (await ben.GetFromJsonAsync<List<EventQueuePart>>("operator/shredded/queues"))!;
+        Assert.Equal(["dev"], offered[0].Values);
+        Assert.Equal(["q1-east"], offered[1].Values);
+        Assert.Equal([mine], await ShreddedNames(ben, "queue1=dev"));
+        Assert.Empty(await ShreddedNames(ben, "queue1=prod"));
+    }
+
+    [Fact]
     public async Task A_manager_taken_off_the_list_loses_access_at_once()
     {
         if (NoDatabase) return;
@@ -779,6 +819,35 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         File.WriteAllText(Path.Combine(folder.Path, name), "<p>Shredded.</p>");
         return name;
     }
+
+    /// <summary>A message shredded as the shredder does it, from one of the sender's queues.</summary>
+    private static async Task<string> Shred(TemporaryFolder folder, Guid deliveryId, string queue)
+    {
+        var before = folder.Files();
+        var courier = new ShredderCourier(
+            new ShredderOptions { Path = folder.Path, Keep = 0 },
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ShredderCourier>.Instance);
+
+        await courier.SendAsync(new CourierMessage
+        {
+            DeliveryId = deliveryId,
+            Domain = "mg.globex.example",
+            From = "Clip <clip@mg.globex.example>",
+            To = "person1@example.org",
+            Subject = $"From {queue}",
+            Html = "<p>Shredded.</p>",
+            Variables = new Dictionary<string, string> { ["queue-name"] = queue }
+        });
+
+        return Path.GetFileName(Assert.Single(folder.Files().Except(before)));
+    }
+
+    /// <summary>The names of the shredded messages listed for a query, in order.</summary>
+    private static async Task<string[]> ShreddedNames(HttpClient browser, string query) =>
+    [
+        .. (await browser.GetFromJsonAsync<ShreddedListResponse>($"operator/shredded?{query}"))!
+            .Items.Select(x => x.Name).Order()
+    ];
 
     private static Task<HttpResponseMessage> Put(HttpClient browser, string path, object body)
     {

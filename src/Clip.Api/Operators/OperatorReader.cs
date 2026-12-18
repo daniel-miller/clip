@@ -270,10 +270,49 @@ public sealed class OperatorMessage
 /// <summary>How a deployment's senders name their queues, and the queue asked for.</summary>
 /// <param name="Variable">The sender's variable that holds the queue's name. Null shows none.</param>
 /// <param name="Separator">What divides the name into its two parts.</param>
-/// <param name="First">Only events whose queue's first part is this.</param>
-/// <param name="Rest">Only events whose queue's second part is this.</param>
+/// <param name="First">Only mail whose queue's first part is this.</param>
+/// <param name="Rest">Only mail whose queue's second part is this.</param>
 public sealed record EventQueue(
-    string? Variable, string Separator = "-", string? First = null, string? Rest = null);
+    string? Variable, string Separator = "-", string? First = null, string? Rest = null)
+{
+    /// <summary>
+    /// A queue's name in its two parts, by the rule the events' SQL follows: the first is what
+    /// comes before the first separator, and the second is the rest. Null for no name.
+    /// </summary>
+    /// <remarks>
+    /// Shredded mail is files, not rows, so it is split here. The two must agree, or one queue
+    /// would be offered under different values on the two pages.
+    /// </remarks>
+    public EventQueueName? Split(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return null;
+
+        var separator = string.IsNullOrEmpty(Separator) ? "-" : Separator;
+        var at = name.IndexOf(separator, StringComparison.Ordinal);
+
+        if (at < 0)
+            return new EventQueueName { First = name };
+
+        var rest = name[(at + separator.Length)..];
+
+        return new EventQueueName { First = name[..at], Rest = rest.Length == 0 ? null : rest };
+    }
+
+    /// <summary>Whether a queue's name is one asked for. Every name is, when none is asked for.</summary>
+    public bool Matches(string? name)
+    {
+        var first = First?.Trim();
+        var rest = Rest?.Trim();
+
+        if (string.IsNullOrEmpty(first) && string.IsNullOrEmpty(rest))
+            return true;
+
+        return Split(name) is { } parts
+            && (string.IsNullOrEmpty(first) || parts.First == first)
+            && (string.IsNullOrEmpty(rest) || parts.Rest == rest);
+    }
+}
 
 /// <summary>A queue's name in its two parts. The second is null for a name with only one.</summary>
 public sealed class EventQueueName

@@ -215,6 +215,9 @@ public sealed class ShredderCourier(ShredderOptions options, ILogger<ShredderCou
             bcc = message.Bcc,
             subject = message.Subject,
             tag = message.Tag,
+            // All of them: which one names the sender's queue is the listing's to say, so a
+            // deployment that changes it changes it for the mail already shredded too.
+            variables = message.Variables,
             reason = Reason(message).Code,
             reasonDetail = Reason(message).Detail
         });

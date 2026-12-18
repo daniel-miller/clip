@@ -127,6 +127,32 @@ public sealed class ShredderCourierTests
     }
 
     [Fact]
+    public async Task A_listing_says_which_of_the_senders_queues_each_message_came_from()
+    {
+        using var folder = new TemporaryFolder();
+        await Courier(folder.Path).SendAsync(Message() with
+        {
+            Variables = new Dictionary<string, string>
+            {
+                ["mailout-id"] = "7f0c2a",
+                ["queue-name"] = "dev-east-2"
+            }
+        });
+
+        Assert.Contains("\"variables\":{", File.ReadAllLines(Assert.Single(folder.Files()))[0]);
+
+        // Which variable names the queue is the deployment's to say, when the mail is listed.
+        var settings = new CourierSettings { Shredder = { Path = folder.Path } };
+        Assert.Null(Assert.Single(new ShreddedMail(settings).Recent(10)).Queue);
+
+        settings.Mailgun.QueueVariable = "queue-name";
+        Assert.Equal("dev-east-2", Assert.Single(new ShreddedMail(settings).Recent(10)).Queue);
+
+        settings.Mailgun.QueueVariable = "mailout-id";
+        Assert.Equal("7f0c2a", Assert.Single(new ShreddedMail(settings).Recent(10)).Queue);
+    }
+
+    [Fact]
     public async Task Text_stands_in_when_there_is_no_html()
     {
         using var folder = new TemporaryFolder();

@@ -170,7 +170,8 @@ delivery belongs to a client they manage. Couriers are an operator's only:
 | `GET /operator/events/accounts` | The courier accounts the events came from, each with its name from `Clip:Couriers:Mailgun:Accounts` |
 | `GET /operator/events/{id}` | One event, with what the courier sent while that is kept |
 | `GET /operator/deliveries/{id}/message` | The message that delivery carries: sender, recipient, subject and body |
-| `GET /operator/shredded` | The newest messages the shredder kept |
+| `GET /operator/shredded` | The newest messages the shredder kept, `take` of them (100 unless asked, 500 at most). Filter them by the parts of their queue's name with `queue1` and `queue2` |
+| `GET /operator/shredded/queues` | The parts of the queue names among the shredded mail, as `GET /operator/events/queues` gives them for events |
 | `GET /operator/shredded/{name}` | One shredded message, as the file that was written |
 | `GET /operator/clients` | The clients, their domains and when a key was last used |
 | `GET /diagnostic/settings` | Every configuration value the API read. A secret says only whether it is set. Operators only |
@@ -643,8 +644,8 @@ as the event's queue and searches by it:
 ```
 
 A queue's name is often built from more than one fact, such as an environment and a tenant.
-Name its parts in `Clip:Couriers:Mailgun:QueueParts` and the events page offers a filter for
-each. The first part is what comes before `QueueSeparator`, a hyphen unless said otherwise,
+Name its parts in `Clip:Couriers:Mailgun:QueueParts` and the events page and the shredded mail
+page offer a filter for each. The first part is what comes before `QueueSeparator`, a hyphen unless said otherwise,
 and the second is the rest:
 
 ```json
@@ -654,6 +655,10 @@ and the second is the rest:
   "QueueParts": ["Environment", "Tenant"]
 }
 ```
+
+The shredder keeps every variable of a message in the file it writes, so the same setting
+names the queue of shredded mail. A message shredded before Clip kept them has no queue, so a
+filtered list leaves it out.
 
 Clip also keeps Mailgun's name for what each message was sent with, the id of an API key or an
 SMTP login and never a secret, and shows it for mail that names no queue.

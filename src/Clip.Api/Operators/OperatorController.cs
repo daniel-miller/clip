@@ -202,30 +202,50 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(IReadOnlyList<EventQueuePart>), StatusCodes.Status200OK)]
     public async Task<IActionResult> CourierEventQueues(CancellationToken cancellationToken)
     {
-        var labels = couriers.Mailgun.QueueParts
-            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Take(2).ToList();
+        var labels = QueueLabels();
 
         if (labels.Count == 0)
             return Ok(Array.Empty<EventQueuePart>());
 
         var names = await reader.ListEventQueuesAsync(Within(), Queue(), cancellationToken);
 
-        var parts = new List<EventQueuePart>
-        {
-            new() { Label = labels[0], Values = Distinct(names.Select(x => x.First)) }
-        };
-
-        if (labels.Count > 1)
-            parts.Add(new EventQueuePart { Label = labels[1], Values = Distinct(names.Select(x => x.Rest)) });
-
-        return Ok(parts);
-
-        static List<string> Distinct(IEnumerable<string?> values) =>
-            [.. values.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().Order(StringComparer.Ordinal)];
+        return Ok(QueueParts(labels, names));
     }
 
     /// <summary>How this deployment's senders name their queues.</summary>
     private EventQueue Queue() => new(couriers.Mailgun.QueueVariable, couriers.Mailgun.QueueSeparator);
+
+    /// <summary>
+    /// What this deployment calls the parts of a queue's name, in order. Empty when it names
+    /// none, and never more than the two a name is split into.
+    /// </summary>
+    private List<string> QueueLabels() =>
+    [
+        .. couriers.Mailgun.QueueParts
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Take(2)
+    ];
+
+    /// <summary>Each part that is named, with the values seen in it.</summary>
+    private static List<EventQueuePart> QueueParts(
+        List<string> labels, IEnumerable<EventQueueName> names)
+    {
+        var seen = names.ToList();
+
+        var parts = new List<EventQueuePart>
+        {
+            new() { Label = labels[0], Values = Distinct(seen.Select(x => x.First)) }
+        };
+
+        if (labels.Count > 1)
+            parts.Add(new EventQueuePart { Label = labels[1], Values = Distinct(seen.Select(x => x.Rest)) });
+
+        return parts;
+
+        static List<string> Distinct(IEnumerable<string?> values) =>
+            [.. values.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).Distinct().Order(StringComparer.Ordinal)];
+    }
 
     /// <summary>One event, with what the courier sent while that is still kept.</summary>
     [HttpGet("operator/events/{eventId:guid}")]
@@ -271,17 +291,30 @@ public sealed partial class OperatorController(
     /// with its delivery's id, and the delivery says whose it is. A file with no delivery
     /// behind it, such as a courier test or mail whose delivery is gone, is an operator's only.
     /// </remarks>
+    /// <param name="queue1">Only messages whose queue's first part is this, such as an environment.</param>
+    /// <param name="queue2">Only messages whose queue's second part is this.</param>
+    /// <param name="take">How many, up to 500.</param>
     [HttpGet("operator/shredded")]
     [ProducesResponseType(typeof(ShreddedListResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<ShreddedListResponse>> Shredded(
-        [FromQuery] int take = 100, CancellationToken cancellationToken = default)
+        [FromQuery] string? queue1, [FromQuery] string? queue2, [FromQuery] int take = 100,
+        CancellationToken cancellationToken = default)
     {
         take = Math.Clamp(take, 1, 500);
         var within = Within();
+        var queue = Queue() with { First = queue1, Rest = queue2 };
+
+        // An operator's newest are the newest files, unless only some queues are asked for. Then,
+        // as for a manager, the newest that qualify can be further back.
+        var picking = !string.IsNullOrWhiteSpace(queue1) || !string.IsNullOrWhiteSpace(queue2);
+
+        var files = within is null && !picking
+            ? shredded.Recent(take)
+            : [.. shredded.Recent(MaxShreddedSearched).Where(x => queue.Matches(x.Queue))];
 
         var items = within is null
-            ? shredded.Recent(take)
-            : await Mine(shredded.Recent(MaxShreddedSearched), within, take, cancellationToken);
+            ? [.. files.Take(take)]
+            : await Mine(files, within, take, cancellationToken);
 
         return Ok(new ShreddedListResponse
         {
@@ -292,8 +325,34 @@ public sealed partial class OperatorController(
     }
 
     /// <summary>
-    /// How many of the newest shredded files are looked through for a manager's own. The
-    /// shredder keeps 500 unless told to keep more, or all of them.
+    /// The parts of the queue names among the shredded mail, for the page to offer as filters,
+    /// as <c>operator/events/queues</c> gives them for events. Empty when the deployment names
+    /// no parts. A manager is told only the values among the messages they may see.
+    /// </summary>
+    [HttpGet("operator/shredded/queues")]
+    [ProducesResponseType(typeof(IReadOnlyList<EventQueuePart>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ShreddedQueues(CancellationToken cancellationToken)
+    {
+        var labels = QueueLabels();
+
+        if (labels.Count == 0)
+            return Ok(Array.Empty<EventQueuePart>());
+
+        var within = Within();
+        var files = shredded.Recent(MaxShreddedSearched);
+
+        var seen = within is null
+            ? files
+            : await Mine(files, within, MaxShreddedSearched, cancellationToken);
+
+        var queue = Queue();
+
+        return Ok(QueueParts(labels, seen.Select(x => queue.Split(x.Queue)).OfType<EventQueueName>()));
+    }
+
+    /// <summary>
+    /// How many of the newest shredded files are looked through for a manager's own, or for the
+    /// queues asked for. The shredder keeps 500 unless told to keep more, or all of them.
     /// </summary>
     private const int MaxShreddedSearched = 2000;
 

@@ -31,6 +31,14 @@ public sealed record ShreddedMessage
     public string? Tag { get; init; }
 
     /// <summary>
+    /// Which of the sender's queues the message came from: the value of the variable this
+    /// deployment names in <c>Clip:Couriers:Mailgun:QueueVariable</c>, as an event shows it.
+    /// Null when the sender attached none, and on a file written before the shredder kept the
+    /// variables.
+    /// </summary>
+    public string? Queue { get; init; }
+
+    /// <summary>
     /// Why it was shredded, one of the codes of <see cref="DeliveryReason"/>. Null on a file
     /// written before the shredder recorded it.
     /// </summary>
@@ -79,7 +87,7 @@ public sealed partial class ShreddedMail(CourierSettings settings)
                 .OrderByDescending(x => x.CreationTimeUtc)
                 .ThenByDescending(x => x.Name, StringComparer.Ordinal)
                 .Take(Math.Max(1, take))
-                .Select(Describe)
+                .Select(x => Describe(x, settings.Mailgun.QueueVariable))
         ];
     }
 
@@ -129,7 +137,7 @@ public sealed partial class ShreddedMail(CourierSettings settings)
         return inside ? path : null;
     }
 
-    private static ShreddedMessage Describe(FileInfo file)
+    private static ShreddedMessage Describe(FileInfo file, string? queueVariable)
     {
         var described = new ShreddedMessage
         {
@@ -164,6 +172,7 @@ public sealed partial class ShreddedMail(CourierSettings settings)
                     Bcc = facts.Bcc ?? [],
                     Subject = facts.Subject,
                     Tag = facts.Tag,
+                    Queue = QueueOf(facts.Variables, queueVariable),
                     Reason = facts.Reason,
                     ReasonDetail = facts.ReasonDetail
                 };
@@ -174,6 +183,15 @@ public sealed partial class ShreddedMail(CourierSettings settings)
             return described;
         }
     }
+
+    /// <summary>The value of the queue's variable, matched as exactly as an event's is.</summary>
+    private static string? QueueOf(Dictionary<string, string>? variables, string? queueVariable) =>
+        string.IsNullOrWhiteSpace(queueVariable)
+        || variables is null
+        || !variables.TryGetValue(queueVariable.Trim(), out var queue)
+        || queue.Length == 0
+            ? null
+            : queue;
 
     /// <summary>The first line only: a listing of 500 files does not read 500 documents.</summary>
     private static string? FirstLine(FileInfo file)
@@ -192,5 +210,6 @@ public sealed partial class ShreddedMail(CourierSettings settings)
 
     private sealed record Header(
         Guid? DeliveryId, string? Domain, string? From, string? To, string[]? Cc, string[]? Bcc,
-        string? Subject, string? Tag, string? Reason, string? ReasonDetail);
+        string? Subject, string? Tag, Dictionary<string, string>? Variables, string? Reason,
+        string? ReasonDetail);
 }

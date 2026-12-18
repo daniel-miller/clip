@@ -321,6 +321,11 @@ export interface ShreddedMessage {
   bcc: string[];
   subject: string | null;
   tag: string | null;
+  /**
+   * Which of the sender's queues it came from, as an event shows it. Null when the sender
+   * attached none, and on a message shredded before Clip kept the sender's variables.
+   */
+  queue: string | null;
   /** Why it was shredded. Null on a message shredded before Clip recorded it. */
   reason: string | null;
   reasonDetail: string | null;
