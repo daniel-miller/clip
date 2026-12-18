@@ -111,13 +111,14 @@ export function EventsPage() {
     : `about mail ${list(managed.map((c) => c.name)) || "your clients"} sent through Clip` +
       (openDomains.length > 0 ? ` and all mail from ${list(openDomains)}` : "");
 
-  // The accounts the events came from. With one there is nothing to choose between.
+  // The accounts the events came from. With one there is nothing to choose between, and only an
+  // operator chooses: a manager is offered no account at all.
   const accounts = useQuery({
     queryKey: ["reported-events", "accounts"],
     queryFn: () => api<EventAccount[]>("/operator/events/accounts"),
     staleTime: 5 * 60 * 1000,
   });
-  const choosesAccount = (accounts.data?.length ?? 0) > 1 || Boolean(account);
+  const choosesAccount = isOperator && ((accounts.data?.length ?? 0) > 1 || Boolean(account));
 
   // The parts of the senders' queue names, such as an environment, each a filter of its own.
   // What they are called is the deployment's to say, so a deployment that says nothing has none.

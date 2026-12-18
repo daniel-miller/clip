@@ -249,6 +249,15 @@ describe("EventsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers a manager no choice of courier account", async () => {
+    // Sent an operator's link, a manager still sees what it asks for and can clear it.
+    serve([bounced], { ...operator, role: "manager", isOperator: false, clients: ["mailer"] });
+    show("/events?account=acct-main");
+
+    expect(await screen.findByTitle("Remove filter: Main account")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Account" })).not.toBeInTheDocument();
+  });
+
   it("tells a manager which domain's other mail they see, and lets them pick it out", async () => {
     serve(
       [bounced, { ...stray, domain: "mg.example.org" }],
