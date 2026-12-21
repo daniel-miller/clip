@@ -95,11 +95,11 @@ export function AlwaysDeliverPanel({ client }: { client: Client }) {
                     className="border-border/50 flex min-h-11 items-baseline justify-between gap-4 border-b py-2.5 last:border-0"
                   >
                     <span
-                      className={`min-w-0 truncate font-mono text-sm font-medium ${tag.isRemoved ? "text-muted-foreground line-through" : ""}`}
+                      className={`min-w-0 font-mono text-sm font-medium break-words ${tag.isRemoved ? "text-muted-foreground line-through" : ""}`}
                     >
                       {tag.tag}
                     </span>
-                    <span className="text-muted-foreground shrink-0 text-right text-xs">
+                    <span className="text-muted-foreground min-w-[40%] text-right text-xs">
                       {origin(tag)}
                     </span>
                   </li>
@@ -208,7 +208,7 @@ function EditTagsDialog({
     <Dialog open onOpenChange={(next) => !next && close()}>
       <DialogContent showClose={false}>
         {confirming ? (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <DialogHeader>
               <DialogTitle>
                 Deliver {widened.length === 1 ? "this tag" : "these tags"} past the allow-list?
@@ -221,7 +221,7 @@ function EditTagsDialog({
                     {widened.map((t, i) => (
                       <span key={t}>
                         {i > 0 && (i === widened.length - 1 ? " or " : ", ")}
-                        <span className="text-foreground font-mono">{t}</span>
+                        <span className="text-foreground font-mono break-words">{t}</span>
                       </span>
                     ))}{" "}
                     reaches whoever it is addressed to, even someone not on the allow-list.
@@ -257,7 +257,7 @@ function EditTagsDialog({
               event.preventDefault();
               submit();
             }}
-            className="space-y-4"
+            className="min-w-0 space-y-4"
           >
             <DialogHeader>
               <DialogTitle>Edit always-delivered tags</DialogTitle>
@@ -279,9 +279,9 @@ function EditTagsDialog({
                     const isDefault = has(defaults, tag);
                     return (
                       <li key={tag} className="flex items-center justify-between gap-3 px-3 py-1.5">
-                        <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <span
-                            className={`truncate font-mono text-sm ${kept ? "" : "text-muted-foreground line-through"}`}
+                            className={`min-w-0 font-mono text-sm break-words ${kept ? "" : "text-muted-foreground line-through"}`}
                           >
                             {tag}
                           </span>
@@ -292,6 +292,7 @@ function EditTagsDialog({
                           type="button"
                           variant="ghost"
                           size="sm"
+                          className="shrink-0"
                           onClick={() =>
                             setTags(kept ? tags.filter((t) => !same(t, tag)) : [...tags, tag])
                           }
