@@ -60,6 +60,11 @@ export const statusText: Record<DeliveryStatus, { label: string; tone: Tone; mea
 };
 
 /** A number with thousands separators. */
+/** The address in `operator/ana@example.org`, as a change records who made it. */
+export function who(changedBy: string): string {
+  return changedBy.replace(/^operator\//, "");
+}
+
 export function count(n: number): string {
   return n.toLocaleString("en-CA");
 }

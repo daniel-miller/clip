@@ -17,7 +17,16 @@ const couriers: Couriers = {
   mailgunDomains: ["mg.example.org"],
   receivesEvents: true,
   allowedRecipients: ["tester@example.org"],
-  alwaysDeliver: [{ client: "mailer", tag: "password-reset" }],
+  alwaysDeliver: [
+    {
+      client: "mailer",
+      tag: "password-reset",
+      isConfigured: true,
+      isRemoved: false,
+      changedBy: null,
+      changedAt: null,
+    },
+  ],
   workerEnabled: true,
   retainDays: 30,
 };

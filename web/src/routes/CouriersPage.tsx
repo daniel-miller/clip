@@ -22,7 +22,10 @@ function Listed({ values, none }: { values: string[]; none: string }) {
   ));
 }
 
-/** Each client's tag that goes past the allow-list, one to a line, or a quiet word when none. */
+/**
+ * Each client's tag that goes past the allow-list, one to a line, or a quiet word when none. A
+ * tag added on a client's page says so, since configuration does not hold it.
+ */
 function Rules({ rules }: { rules: Couriers["alwaysDeliver"] }) {
   if (rules.length === 0) return <span className="text-muted-foreground font-normal">none</span>;
 
@@ -30,6 +33,11 @@ function Rules({ rules }: { rules: Couriers["alwaysDeliver"] }) {
     <span key={`${rule.client} ${rule.tag}`} className="block">
       <span className="font-mono">{rule.client}</span> tagged{" "}
       <span className="font-mono">{rule.tag}</span>
+      {!rule.isConfigured && (
+        <span className="text-muted-foreground block text-xs font-normal">
+          Added on the client&apos;s page
+        </span>
+      )}
     </span>
   ));
 }
@@ -133,7 +141,7 @@ export function CouriersPage() {
           ]}
           note={
             limited
-              ? "Mail really reaches only these addresses and domains, and mail to anyone else is shredded. The exception is a dispatch of one message whose client and tag are always delivered."
+              ? "Mail really reaches only these addresses and domains, and mail to anyone else is shredded. The exception is a dispatch of one message whose client and tag are always delivered. Each client's page changes its tags."
               : "No list is set, so mail reaches everyone it is addressed to."
           }
         />

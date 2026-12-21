@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
+import { AlwaysDeliverPanel } from "@/components/AlwaysDeliverPanel";
 import { BackLink } from "@/components/BackLink";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GroupCard } from "@/components/GroupCard";
@@ -53,9 +54,10 @@ function Absent({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * One client and its keys. A key is what lets a program send mail as the client, so only an
- * operator issues or revokes one. A manager sees the list, for the clients they manage, and
- * deletes a key from it once it is revoked.
+ * One client, the tags of its mail that are always delivered, and its keys. A key is what lets a
+ * program send mail as the client, so only an operator issues or revokes one. A manager sees the
+ * list, for the clients they manage, and deletes a key from it once it is revoked. A manager
+ * changes the always-delivered tags of a client they manage, as an operator does.
  */
 export function ClientPage() {
   const { handle = "" } = useParams();
@@ -198,6 +200,8 @@ export function ClientPage() {
             },
           ]}
         />
+
+        <AlwaysDeliverPanel client={client} />
       </div>
 
       <section className="space-y-2">
@@ -449,8 +453,8 @@ function EditClientDialog({
               {renamed && (
                 <p className="text-warning text-xs">
                   The server&apos;s configuration names this handle for the client&apos;s managers
-                  and its always-deliver rules. Rename it there too, or they stop applying to this
-                  client.
+                  and its default always-delivered tags. Rename it there too, or they stop applying
+                  to this client. Tags changed on this page follow the client.
                 </p>
               )}
             </div>

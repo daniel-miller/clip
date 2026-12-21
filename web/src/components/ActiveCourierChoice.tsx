@@ -10,16 +10,12 @@ import {
 } from "@/components/ui/select";
 import { api, problemMessage } from "@/lib/api";
 import { formatAbsolute } from "@/lib/dates";
+import { who } from "@/lib/status";
 import type { ActiveCourier } from "@/lib/types";
 
 const PATH = "/operator/couriers/active";
 
 const SHREDDER = "shredder";
-
-/** The address in `operator/ana@example.org`. */
-function who(changedBy: string): string {
-  return changedBy.replace(/^operator\//, "");
-}
 
 /**
  * Which courier carries the mail, chosen in place of the one configuration names.

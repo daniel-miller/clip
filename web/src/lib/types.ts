@@ -292,10 +292,37 @@ export interface Couriers {
   mailgunDomains: string[];
   receivesEvents: boolean;
   allowedRecipients: string[];
-  /** Clients' tags whose mail reaches its recipient past the allow-list, one message to a dispatch. */
-  alwaysDeliver: { client: string; tag: string }[];
+  /**
+   * Clients' tags whose mail reaches its recipient past the allow-list, one message to a
+   * dispatch: configuration's, as each client's managers changed them. Only those in force.
+   */
+  alwaysDeliver: AlwaysDeliverTag[];
   workerEnabled: boolean;
   retainDays: number;
+}
+
+/** Who mail handed to a deployment really reaches. */
+export type MailReach = "nobody" | "allowed" | "everyone";
+
+/** One client's tag that is always delivered, or was until someone took it away. */
+export interface AlwaysDeliverTag {
+  client: string;
+  tag: string;
+  /** Configuration names it, so it is one of the client's defaults. False when it was added here. */
+  isConfigured: boolean;
+  /** A default taken away in the web app. It does not apply. */
+  isRemoved: boolean;
+  /** Who added it or took it away, as operator/address. Null for a default as configured. */
+  changedBy: string | null;
+  changedAt: string | null;
+}
+
+/** A client's always-delivered tags, and whether they matter on this environment. */
+export interface ClientAlwaysDeliver {
+  /** The tags only change anything while this is "allowed". */
+  mailReaches: MailReach;
+  /** Every tag that applies, and each default taken away. */
+  tags: AlwaysDeliverTag[];
 }
 
 /** Which courier carries the mail, and whether an operator chose it. */
