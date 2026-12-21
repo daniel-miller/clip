@@ -366,6 +366,88 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // ── Always-delivered tags ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_manager_adds_a_tag_to_their_own_client_and_takes_a_default_away()
+    {
+        if (NoDatabase) return;
+        var handle = await Scratch();
+        _couriers.Active = "mailgun";
+        _couriers.AllowedRecipients = ["@example.org"];
+        _couriers.AlwaysDeliver =
+        [
+            new AlwaysDeliverRule { Client = handle, Tag = "password-reset" },
+            new AlwaysDeliverRule { Client = handle, Tag = "email-change" }
+        ];
+        var ben = await SignedIn("globex", "ticket-ben");
+        var path = $"operator/clients/{handle}/always-deliver";
+
+        var defaults = (await ben.GetFromJsonAsync<ClientAlwaysDeliverResponse>(path))!;
+        Assert.Equal(MailReach.Allowed, defaults.MailReaches);
+        Assert.Equal(["email-change", "password-reset"], defaults.Tags.Select(x => x.Tag));
+        Assert.All(defaults.Tags, x => Assert.True(x.IsConfigured && !x.IsRemoved && x.ChangedBy is null));
+
+        var response = await Put(ben, path, new { tags = new[] { " password-reset ", "magic-link" } });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var changed = (await response.Content.ReadFromJsonAsync<ClientAlwaysDeliverResponse>())!;
+        Assert.Equal(
+            ["email-change removed", "magic-link added", "password-reset default"],
+            changed.Tags.Select(x => $"{x.Tag} {(x.IsRemoved ? "removed" : x.IsConfigured ? "default" : "added")}"));
+        Assert.All(
+            changed.Tags.Where(x => x.ChangedBy is not null),
+            x => Assert.Equal("operator/ben@example.org", x.ChangedBy));
+
+        // An operator sees the same, and the courier's rules are the ones now in force.
+        var ana = await SignedIn("acme", "ticket-ana");
+        var couriers = (await ana.GetFromJsonAsync<CouriersResponse>("operator/couriers"))!;
+        Assert.Equal(
+            ["magic-link", "password-reset"],
+            couriers.AlwaysDeliver.Where(x => x.Client == handle).Select(x => x.Tag));
+
+        // The defaults alone go back to configuration's rules, and leave nothing behind.
+        var back = await Put(ana, path, new { tags = new[] { "email-change", "password-reset" } });
+        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+        var restored = (await back.Content.ReadFromJsonAsync<ClientAlwaysDeliverResponse>())!;
+        Assert.All(restored.Tags, x => Assert.True(x.IsConfigured && !x.IsRemoved && x.ChangedBy is null));
+    }
+
+    [Fact]
+    public async Task A_manager_cannot_change_the_tags_of_a_client_they_do_not_manage()
+    {
+        if (NoDatabase) return;
+        var ben = await SignedIn("globex", "ticket-ben");
+        var path = "operator/clients/learning/always-deliver";
+
+        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Put(ben, path, new { tags = new[] { "anything" } })).StatusCode);
+
+        var ana = await SignedIn("acme", "ticket-ana");
+        Assert.Empty((await ana.GetFromJsonAsync<ClientAlwaysDeliverResponse>(path))!.Tags);
+    }
+
+    [Fact]
+    public async Task A_tag_that_cannot_be_one_is_refused_and_so_is_a_change_from_elsewhere()
+    {
+        if (NoDatabase) return;
+        var handle = await Scratch();
+        var ben = await SignedIn("globex", "ticket-ben");
+        var path = $"operator/clients/{handle}/always-deliver";
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { tags = new[] { " " } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { tags = new[] { new string('t', 129) } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { tags = new[] { "two\nlines" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { })).StatusCode);
+
+        // Without the web app's header the change is refused, whoever is signed in.
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await ben.PutAsJsonAsync(path, new { tags = new[] { "magic-link" } })).StatusCode);
+
+        Assert.Empty((await ben.GetFromJsonAsync<ClientAlwaysDeliverResponse>(path))!.Tags);
+    }
+
     // ── The workstation's own sign-in ────────────────────────────────────────
 
     [Fact]

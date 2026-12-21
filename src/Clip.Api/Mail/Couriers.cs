@@ -16,6 +16,7 @@ public interface ICourierSource
 public sealed class Couriers(
     CourierSettings settings,
     ActiveCourier active,
+    AlwaysDeliverRules always,
     IHttpClientFactory clients,
     ILoggerFactory loggers) : ICourierSource
 {
@@ -26,15 +27,28 @@ public sealed class Couriers(
 
     public static readonly IReadOnlyList<string> Names = [Shredder, Mailgun];
 
-    /// <summary>The one a dispatch uses.</summary>
-    public async Task<ICourier> ActiveAsync(CancellationToken ct = default) =>
-        Build((await active.ReadAsync(ct)).Active)!;
+    /// <summary>
+    /// The one a dispatch uses, measured against the always-deliver rules as they stand now.
+    /// </summary>
+    public async Task<ICourier> ActiveAsync(CancellationToken ct = default)
+    {
+        var name = (await active.ReadAsync(ct)).Active;
 
-    /// <summary>Builds a courier by name, or null when there is no courier by that name.</summary>
-    public ICourier? Build(string name) => name.Trim().ToLowerInvariant() switch
+        // The rules only matter to a courier that sends past an allow-list, so an environment
+        // that reaches everyone, or nobody, never reads them.
+        var rules = settings.Reach(name) == MailReach.Allowed ? await always.ReadAsync(ct) : null;
+
+        return Build(name, rules)!;
+    }
+
+    /// <summary>
+    /// Builds a courier by name, or null when there is no courier by that name. Without rules,
+    /// nothing goes past the allow-list.
+    /// </summary>
+    public ICourier? Build(string name, AlwaysDeliverList? rules = null) => name.Trim().ToLowerInvariant() switch
     {
         Shredder => new ShredderCourier(settings.Shredder.ToOptions(), loggers.CreateLogger<ShredderCourier>()),
-        Mailgun => Guarded(new MailgunCourier(clients.CreateClient(HttpClientName), settings.Mailgun.ToOptions())),
+        Mailgun => Guarded(new MailgunCourier(clients.CreateClient(HttpClientName), settings.Mailgun.ToOptions()), rules),
         _ => null
     };
 
@@ -42,13 +56,10 @@ public sealed class Couriers(
     /// A courier that sends, wrapped so it only reaches the allowed recipients when this
     /// deployment has a list of them.
     /// </summary>
-    private ICourier Guarded(ICourier real)
+    private ICourier Guarded(ICourier real, AlwaysDeliverList? rules)
     {
         var allowed = new RecipientAllowList(settings.AllowedRecipients);
 
-        return allowed.IsOpen
-            ? real
-            : new AllowListCourier(
-                real, Build(Shredder)!, allowed, new AlwaysDeliverList(settings.AlwaysDeliver));
+        return allowed.IsOpen ? real : new AllowListCourier(real, Build(Shredder)!, allowed, rules);
     }
 }

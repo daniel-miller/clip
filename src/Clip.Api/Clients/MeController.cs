@@ -13,7 +13,8 @@ namespace Clip.Api.Clients;
 /// from a test environment reads <see cref="MeResponse.MailReaches"/> here before it hands
 /// anything over.
 /// </remarks>
-public sealed class MeController(CourierSettings couriers, ActiveCourier active) : ControllerBase
+public sealed class MeController(
+    CourierSettings couriers, ActiveCourier active, AlwaysDeliverRules always) : ControllerBase
 {
     [HttpGet("me")]
     [ProducesResponseType(typeof(MeResponse), StatusCodes.Status200OK)]
@@ -37,19 +38,20 @@ public sealed class MeController(CourierSettings couriers, ActiveCourier active)
             Domains = client.Domains,
             Courier = courier,
             MailReaches = reaches,
-            AlwaysDelivered = AlwaysDelivered(client.Handle, reaches)
+            AlwaysDelivered = await AlwaysDelivered(client.Handle, reaches, cancellationToken)
         });
     }
 
-    /// <summary>The client's tags that go past the allow-list, when there is one.</summary>
-    private List<string> AlwaysDelivered(string handle, string reaches) =>
+    /// <summary>
+    /// The client's tags that go past the allow-list, when there is one: configuration's, as
+    /// its managers changed them.
+    /// </summary>
+    private async Task<List<string>> AlwaysDelivered(string handle, string reaches, CancellationToken ct) =>
         reaches != MailReach.Allowed
             ? []
             : [
-                .. couriers.AlwaysDeliver
-                    .Where(x => x.Client.Trim().Equals(handle, StringComparison.OrdinalIgnoreCase))
-                    .Select(x => x.Tag.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                .. (await always.InForceAsync(handle, ct))
+                    .Select(x => x.Tag)
                     .Order(StringComparer.Ordinal)
             ];
 }

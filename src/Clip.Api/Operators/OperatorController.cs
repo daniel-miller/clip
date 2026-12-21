@@ -35,6 +35,7 @@ public sealed partial class OperatorController(
     ShreddedMail shredded,
     CourierSettings couriers,
     ActiveCourier active,
+    AlwaysDeliverRules always,
     WorkerSettings worker,
     ReleaseSettings release,
     TimeProvider clock,
@@ -51,6 +52,7 @@ public sealed partial class OperatorController(
     private const int MaxClientName = 100;
     private const int MaxClientHandle = 100;
     private const int MaxDomain = 253;
+    private const int MaxTag = 128;
 
     // The same shapes the database checks, so a refusal comes with a reason and not a 500.
     [GeneratedRegex("^[a-z][a-z0-9-]*$")]
@@ -504,6 +506,90 @@ public sealed partial class OperatorController(
     }
 
     /// <summary>
+    /// The tags of a client's mail that reach their recipient past the allow-list, one message to
+    /// a dispatch: configuration's, each default taken away, and each tag added.
+    /// </summary>
+    /// <remarks>
+    /// An operator reads any client's, and a manager those of a client they manage. Any other
+    /// client answers 404.
+    /// </remarks>
+    [HttpGet("operator/clients/{handle}/always-deliver")]
+    [ProducesResponseType(typeof(ClientAlwaysDeliverResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AlwaysDeliver(string handle, CancellationToken cancellationToken)
+    {
+        var client = (await reader.ListClientsAsync(Within(), cancellationToken))
+            .FirstOrDefault(x => x.Handle == handle);
+
+        return client is null ? NoSuchClient() : Ok(await DescribeAlwaysDeliver(client.Handle, cancellationToken));
+    }
+
+    /// <summary>
+    /// Makes these the tags of a client's mail that reach their recipient past the allow-list,
+    /// from the worker's next pass. The body names every tag that is to apply: a default left
+    /// out is taken away, and the defaults alone go back to configuration's rules.
+    /// </summary>
+    /// <remarks>
+    /// An operator changes any client's, and a manager those of a client they manage. Any other
+    /// client answers 404. Adding a tag lets mail reach people the allow-list keeps it from, so
+    /// every change is logged as a warning.
+    /// </remarks>
+    [FromTheWebApp]
+    [HttpPut("operator/clients/{handle}/always-deliver")]
+    [ProducesResponseType(typeof(ClientAlwaysDeliverResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetAlwaysDeliver(
+        string handle, [FromBody] SetAlwaysDeliverRequest request, CancellationToken cancellationToken)
+    {
+        var within = Within();
+
+        var client = (await reader.ListClientsAsync(within, cancellationToken))
+            .FirstOrDefault(x => x.Handle == handle);
+
+        if (client is null)
+            return NoSuchClient();
+
+        if (request.Tags is null)
+            return Invalid("The tags are missing.", "Send every tag that is to be always delivered.");
+
+        var tags = request.Tags
+            .Select(x => (x ?? string.Empty).Trim())
+            .DistinctBy(x => x.ToLowerInvariant())
+            .ToList();
+
+        var malformed = tags.FirstOrDefault(x => x.Length is 0 or > MaxTag || x.Any(char.IsControl));
+
+        if (malformed is not null)
+            return Invalid(
+                "That tag cannot be used.",
+                $"A tag is the one the client puts on its dispatch, on one line, at most {MaxTag} characters.");
+
+        var before = (await always.InForceAsync(client.Handle, cancellationToken)).Select(x => x.Tag).ToList();
+
+        if (!await always.SetAsync(client.Handle, tags, By(), Now(), cancellationToken))
+            return NoSuchClient();
+
+        var after = await DescribeAlwaysDeliver(client.Handle, cancellationToken);
+        var now = after.Tags.Where(x => !x.IsRemoved).Select(x => x.Tag).ToList();
+        var added = now.Except(before, StringComparer.OrdinalIgnoreCase).ToList();
+        var removed = before.Except(now, StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (added.Count > 0 || removed.Count > 0)
+            logger.LogWarning(
+                "{Role} {Operator} changed the always-delivered tags of client {Client}: added [{Added}], "
+                + "removed [{Removed}]; mail reaches {Reach}",
+                within is null ? "Operator" : "Manager", Email(), client.Handle,
+                string.Join(", ", added), string.Join(", ", removed), after.MailReaches);
+
+        return Ok(after);
+    }
+
+    private async Task<ClientAlwaysDeliverResponse> DescribeAlwaysDeliver(
+        string handle, CancellationToken cancellationToken) => new()
+    {
+        MailReaches = couriers.Reach((await active.ReadAsync(cancellationToken)).Active),
+        Tags = [.. await always.ForClientAsync(handle, cancellationToken)]
+    };
+
+    /// <summary>
     /// The home page: what became of the mail submitted in the last few days, and what is
     /// waiting now. Every client's for an operator, a manager's own clients' for a manager.
     /// </summary>
@@ -542,13 +628,7 @@ public sealed partial class OperatorController(
             MailgunDomains = [.. couriers.Mailgun.Domains.Select(x => x.Domain.Trim()).Order()],
             ReceivesEvents = couriers.Mailgun.SigningKeys().Count > 0,
             AllowedRecipients = [.. couriers.AllowedRecipients],
-            AlwaysDeliver =
-            [
-                .. couriers.AlwaysDeliver
-                    .Select(x => new AlwaysDeliverRule { Client = x.Client.Trim(), Tag = x.Tag.Trim() })
-                    .OrderBy(x => x.Client, StringComparer.Ordinal)
-                    .ThenBy(x => x.Tag, StringComparer.Ordinal)
-            ],
+            AlwaysDeliver = [.. await always.InForceAsync(ct: cancellationToken)],
             WorkerEnabled = worker.Enabled,
             RetainDays = worker.RetainDays
         });
@@ -892,6 +972,25 @@ public sealed class EditClientRequest
     public List<string?>? OutsideMailDomains { get; set; }
 }
 
+/// <summary>A client's always-delivered tags, and whether they matter here.</summary>
+public sealed class ClientAlwaysDeliverResponse
+{
+    /// <summary>
+    /// Who this environment's mail reaches: <c>nobody</c>, <c>allowed</c> or <c>everyone</c>.
+    /// The tags only change anything while it is <c>allowed</c>.
+    /// </summary>
+    public string MailReaches { get; set; } = string.Empty;
+
+    /// <summary>Every tag that applies, and each default taken away, by tag.</summary>
+    public List<AlwaysDeliverTag> Tags { get; set; } = [];
+}
+
+public sealed class SetAlwaysDeliverRequest
+{
+    /// <summary>Every tag that is to be always delivered. A default left out is taken away.</summary>
+    public List<string?>? Tags { get; set; }
+}
+
 public sealed class RetryResponse
 {
     /// <summary>How many deliveries were put back in the queue. Zero when none qualified.</summary>
@@ -943,9 +1042,9 @@ public sealed class CouriersResponse
 
     /// <summary>
     /// The clients' tags whose mail reaches its recipient past <see cref="AllowedRecipients"/>,
-    /// one message to a dispatch.
+    /// one message to a dispatch: configuration's, as the clients' managers changed them.
     /// </summary>
-    public List<AlwaysDeliverRule> AlwaysDeliver { get; set; } = [];
+    public List<AlwaysDeliverTag> AlwaysDeliver { get; set; } = [];
 
     public bool WorkerEnabled { get; set; }
 

@@ -89,11 +89,27 @@ public sealed class ClientKeyAuthenticationTests : IClassFixture<ClipApiFactory>
         Assert.Empty((await Me(couriers)).AlwaysDelivered);
     }
 
-    private async Task<MeResponse> Me(CourierSettings couriers)
+    [Fact]
+    public async Task A_client_is_told_the_tags_its_managers_added_and_not_those_they_took_away()
+    {
+        var couriers = new CourierSettings
+        {
+            Active = "mailgun",
+            AllowedRecipients = ["@example.org"],
+            AlwaysDeliver = [new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" }]
+        };
+        var changes = new MemoryAlwaysDeliverChanges();
+        await new AlwaysDeliverRules(couriers, changes).SetAsync(
+            "mailer", ["magic-link"], "operator/ben@example.org", DateTime.UtcNow);
+
+        Assert.Equal(["magic-link"], (await Me(couriers, changes)).AlwaysDelivered);
+    }
+
+    private async Task<MeResponse> Me(CourierSettings couriers, IAlwaysDeliverStore? always = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "me");
         request.Headers.Authorization = TestClients.Bearer();
-        var response = await ClientFor(new FakeClientKeyStore(TestClients.Mailer()), couriers).SendAsync(request);
+        var response = await ClientFor(new FakeClientKeyStore(TestClients.Mailer()), couriers, always).SendAsync(request);
 
         return (await response.Content.ReadFromJsonAsync<MeResponse>())!;
     }
@@ -182,12 +198,14 @@ public sealed class ClientKeyAuthenticationTests : IClassFixture<ClipApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private HttpClient ClientFor(IClientKeyStore store, CourierSettings? couriers = null) =>
+    private HttpClient ClientFor(
+        IClientKeyStore store, CourierSettings? couriers = null, IAlwaysDeliverStore? always = null) =>
         _factory
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton(store);
                 services.AddSingleton<ISettingOverrideStore>(new MemorySettingOverrides());
+                services.AddSingleton<IAlwaysDeliverStore>(always ?? new MemoryAlwaysDeliverChanges());
                 if (couriers is not null)
                     services.AddSingleton(couriers);
             }))

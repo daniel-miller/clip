@@ -45,7 +45,8 @@ public interface IClientEditor
 /// client's row and its domains every time, and nothing holds them in memory. Keys, dispatches
 /// and deliveries hang off the client's id, so they follow a client through a change of handle.
 /// What does not follow is configuration that names the handle: a manager's entry under
-/// <c>Clip:Operators</c> and a rule under <c>Clip:Couriers:AlwaysDeliver</c>.
+/// <c>Clip:Operators</c> and a rule under <c>Clip:Couriers:AlwaysDeliver</c>. A change made to
+/// the client's always-delivered tags in the web app is kept by its id, so that does follow.
 /// </remarks>
 public sealed class ClientEditor(NpgsqlDataSource dataSource) : IClientEditor
 {

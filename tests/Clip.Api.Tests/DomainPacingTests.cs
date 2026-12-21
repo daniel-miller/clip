@@ -256,7 +256,8 @@ public sealed class AllowListCourierTests
     private static ICourier Build(CourierSettings settings) => Of(settings).Build(settings.ConfiguredName())!;
 
     private static Couriers Of(CourierSettings settings) => new(
-        settings, new ActiveCourier(settings, new MemorySettingOverrides()), new OneClient(),
+        settings, new ActiveCourier(settings, new MemorySettingOverrides()),
+        new AlwaysDeliverRules(settings, new MemoryAlwaysDeliverChanges()), new OneClient(),
         NullLoggerFactory.Instance);
 
     private sealed class OneClient : IHttpClientFactory

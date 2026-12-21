@@ -67,6 +67,11 @@ builder.Services.AddSingleton(settings.Couriers);
 // the web app. The choice is kept in the database, so it outlives a restart.
 builder.Services.AddSingleton<ISettingOverrideStore, SettingOverrideStore>();
 builder.Services.AddSingleton<ActiveCourier>();
+
+// A client's managers change which of its mail reaches its recipient past the allow-list. The
+// changes are kept in the database, over configuration's rules.
+builder.Services.AddSingleton<IAlwaysDeliverStore, AlwaysDeliverStore>();
+builder.Services.AddSingleton<AlwaysDeliverRules>();
 builder.Services.AddHttpClient(Couriers.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<Couriers>();
 builder.Services.AddSingleton<ICourierSource>(services => services.GetRequiredService<Couriers>());
