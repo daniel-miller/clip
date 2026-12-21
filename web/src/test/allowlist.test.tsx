@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AllowListPanel } from "@/components/AllowListPanel";
 import { DeliverySheet } from "@/components/DeliverySheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { reasonText } from "@/lib/reasons";
@@ -92,6 +93,45 @@ describe("CouriersPage", () => {
 
     expect(await screen.findByText("everyone")).toBeInTheDocument();
     expect(screen.queryByText("Always delivered")).not.toBeInTheDocument();
+  });
+});
+
+describe("AllowListPanel", () => {
+  const added = {
+    client: "learning",
+    tag: "enrolment",
+    isConfigured: false,
+    isRemoved: false,
+    changedBy: "operator/ben@example.org",
+    changedAt: "2026-12-21T14:32:00Z",
+  };
+
+  it("names what is delivered and what is shredded behind an allow-list", async () => {
+    serve({ ...couriers, alwaysDeliver: [...couriers.alwaysDeliver, added] });
+    show(<AllowListPanel />);
+
+    expect(await screen.findByText(/only the mail below is delivered/)).toBeInTheDocument();
+    expect(screen.getByText("tester@example.org")).toHaveClass("font-mono");
+    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/clients/mailer");
+    expect(screen.getByText(/added by ben@example.org on 2026-12-21/)).toBeInTheDocument();
+    expect(screen.getByText("A message to anyone else")).toBeInTheDocument();
+    expect(screen.getByText(/A dispatch of more than one message/)).toBeInTheDocument();
+  });
+
+  it("says every message is shredded while the shredder carries the mail", async () => {
+    serve({ ...couriers, active: "shredder" });
+    show(<AllowListPanel />);
+
+    expect(await screen.findByText("every message is shredded")).toBeInTheDocument();
+    expect(screen.getByText("Every message, to anyone")).toBeInTheDocument();
+  });
+
+  it("says every message is delivered when there is no list", async () => {
+    serve({ ...couriers, allowedRecipients: [] });
+    show(<AllowListPanel />);
+
+    expect(await screen.findByText("every message is delivered")).toBeInTheDocument();
+    expect(screen.queryByText("tester@example.org")).not.toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ActiveCourierChoice } from "@/components/ActiveCourierChoice";
+import { AllowListPanel } from "@/components/AllowListPanel";
 import { PageFailed, PageSkeleton } from "@/components/PageState";
 import { Card } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
@@ -45,9 +46,10 @@ function Value({ setting }: { setting: Setting }) {
 }
 
 /**
- * Every configuration value the API read for this environment. One can be changed here: the
- * active courier, for one that reaches fewer people than configuration's. Every other setting is
- * changed where the deployment keeps it, and most take a restart to come into force.
+ * Every configuration value the API read for this environment, after a plain statement of which
+ * mail it delivers and which it shreds. One value can be changed here: the active courier, for
+ * one that reaches fewer people than configuration's. Every other setting is changed where the
+ * deployment keeps it, and most take a restart to come into force.
  */
 export function SettingsPage() {
   const settings = useQuery({
@@ -86,6 +88,8 @@ export function SettingsPage() {
           "A secret is never sent to the browser. A key, a secret, a password or a token shows only whether it is set, and a password inside a connection string is struck out.",
         ]}
       />
+
+      <AllowListPanel />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {grouped(settings.data.settings).map(({ group, rows }) => (
