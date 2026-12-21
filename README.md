@@ -79,7 +79,7 @@ It also says which courier carries this deployment's mail, an operator's choice 
 `nobody` (the shredder), `allowed` (only the deployment's allowed recipients) or `everyone`.
 A client that must not email real people from a test environment can check it first. When the
 answer is `allowed`, `alwaysDelivered` lists the client's own tags that reach their recipient
-anyway (see "Mail a real person asks for" below).
+anyway, as its managers have changed them (see "Mail a real person asks for" below).
 
 ## Operators and managers
 
@@ -178,6 +178,7 @@ delivery belongs to a client they manage. Couriers are an operator's only:
 | `GET /operator/couriers` | The active courier, the one configuration names, the Mailgun domains and the allow-list. Never a key |
 | `GET /operator/couriers/active` | The active courier, the one configuration names, who chose it in its place and when, and the couriers that may be chosen. Operators only |
 | `GET /operator/clients/{handle}/keys` | A client's keys by prefix and label, live ones first. Never a secret. A manager sees their own clients' |
+| `GET /operator/clients/{handle}/always-deliver` | The client's always-delivered tags: configuration's, each one taken away, and each one added, with who changed it and when. Also `mailReaches`, since the tags only matter while it is `allowed`. A manager sees their own clients' |
 
 Signed in and on no list answers 403, as does a manager asking for an operator's page. `POST /auth/sign-out` ends the session.
 
@@ -204,7 +205,15 @@ to which domains are open to managers answers 403, and a client they do not mana
 
 A new handle is not carried into configuration: rename the client under
 `Clip:Operators:Companies:<company>:Managers` and in `Clip:Couriers:AlwaysDeliver` as well, or
-its managers lose sight of it and its always-deliver rules stop applying.
+its managers lose sight of it and its configured always-deliver rules stop applying. Tags
+changed on the client's page are kept by the client's id, so those follow it.
+
+An operator changes any client's always-delivered tags, and a manager those of a client they
+manage, on the client's page (see "Mail a real person asks for" below):
+
+| Route | Purpose |
+|---|---|
+| `PUT /operator/clients/{handle}/always-deliver` | Set the client's tags, `{ "tags": ["password-reset", "magic-link"] }`. Every tag named applies; a default left out is taken away, and the defaults alone go back to configuration's rules. 400 for a blank tag, one over 128 characters, or one on more than one line |
 
 An operator also issues and revokes clients' keys, on each client's page in the web app:
 
@@ -235,7 +244,8 @@ counts, one dispatch and its recipients, what Mailgun reported about a delivery,
 a delivery carries, the mail the shredder kept, the clients, and how the environment's
 couriers are set. A dispatch's page holds, releases and cancels it and sends its failures
 again, and a recipient's panel cancels or sends again that one delivery. Everything but a
-hold asks first.
+hold asks first. The Settings page opens with the allow-list in plain words: which messages
+the environment delivers, and which it shreds.
 
 ```powershell
 cd web
@@ -351,6 +361,19 @@ Client and tag are matched without regard to case.
 
 The couriers page lists the rules. A rule with no client or no tag stops the API at startup, and
 the rules change nothing while `AllowedRecipients` is empty.
+
+These rules are the defaults. The people who know which of a client's mail a real person asks
+for are its managers, so a manager changes them on the client's page, as an operator can for any
+client: adding a tag, or taking one of configuration's away. A change holds from the worker's
+next pass and through a restart, without touching configuration. It is a row in
+`client_always_deliver`, so a rule added to configuration later still applies to a client that
+was changed, and a change follows the client through a new handle.
+
+Unlike the courier choice, this can let mail reach more people. A tag added on test reaches
+real people in the copied list, so the page asks before saving one, names the risk, and every
+change is logged as a warning with who made it. The rule about one message to a dispatch still
+holds: a client that sends a mailout one message at a time with that tag reaches everyone in
+it, which is why a tag belongs here only for mail a person asks for themselves.
 
 ### Why a message was sent or shredded
 
