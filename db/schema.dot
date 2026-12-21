@@ -12,6 +12,7 @@ digraph clip_work_schema {
     edge [fontname="Helvetica", fontsize=8, color="#555555", dir=both, arrowsize=0.9];
 
     client;
+    client_always_deliver;
     client_domain;
     client_key;
     delivery;
@@ -21,6 +22,7 @@ digraph clip_work_schema {
     migration;
     setting_override;
 
+    client_always_deliver -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
     client_domain -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
     client_key -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
     delivery -> dispatch [arrowtail=crow, arrowhead=tee label="NO ACTION"];

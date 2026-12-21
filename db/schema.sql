@@ -77,6 +77,48 @@ COMMENT ON COLUMN public.client.client_is_enabled IS 'False refuses every reques
 
 
 --
+-- Name: client_always_deliver; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_always_deliver (
+    client_id uuid NOT NULL,
+    client_always_deliver_tag character varying(128) NOT NULL,
+    client_always_deliver_is_added boolean NOT NULL,
+    client_always_deliver_changed_by character varying(254) NOT NULL,
+    client_always_deliver_changed_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_client_always_deliver_tag CHECK ((((client_always_deliver_tag)::text = btrim((client_always_deliver_tag)::text)) AND ((client_always_deliver_tag)::text <> ''::text)))
+);
+
+
+--
+-- Name: TABLE client_always_deliver; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.client_always_deliver IS 'A change made in the web app to the tags of a client''s mail that reach their recipient past the allow-list, one message to a dispatch. Configuration''s Clip:Couriers:AlwaysDeliver rules are the defaults; no row means they stand.';
+
+
+--
+-- Name: COLUMN client_always_deliver.client_always_deliver_tag; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.client_always_deliver.client_always_deliver_tag IS 'The tag the client puts on the dispatch, as it was written when the change was made. Matched without regard to case.';
+
+
+--
+-- Name: COLUMN client_always_deliver.client_always_deliver_is_added; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.client_always_deliver.client_always_deliver_is_added IS 'True when the tag is added to the client''s rules. False when it is one of configuration''s, taken away from this client.';
+
+
+--
+-- Name: COLUMN client_always_deliver.client_always_deliver_changed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.client_always_deliver.client_always_deliver_changed_by IS 'Who made the change, as operator/address.';
+
+
+--
 -- Name: client_domain; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -781,6 +823,14 @@ ALTER TABLE ONLY public.client
 
 
 --
+-- Name: client_always_deliver pk_client_always_deliver; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_always_deliver
+    ADD CONSTRAINT pk_client_always_deliver PRIMARY KEY (client_id, client_always_deliver_tag);
+
+
+--
 -- Name: client_domain pk_client_domain; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -948,10 +998,25 @@ CREATE INDEX ix_dispatch_unswept ON public.dispatch USING btree (dispatch_comple
 
 
 --
+-- Name: ux_client_always_deliver_tag; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_client_always_deliver_tag ON public.client_always_deliver USING btree (client_id, lower((client_always_deliver_tag)::text));
+
+
+--
 -- Name: ux_dispatch_attachment_content_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX ux_dispatch_attachment_content_id ON public.dispatch_attachment USING btree (dispatch_id, dispatch_attachment_content_id) WHERE (dispatch_attachment_content_id IS NOT NULL);
+
+
+--
+-- Name: client_always_deliver fk_client_always_deliver_client; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_always_deliver
+    ADD CONSTRAINT fk_client_always_deliver_client FOREIGN KEY (client_id) REFERENCES public.client(client_id);
 
 
 --
