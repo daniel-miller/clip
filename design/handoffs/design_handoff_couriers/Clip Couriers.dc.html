@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip couriers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Geist+Mono:wght@400..600&display=swap"></link>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"></link>
+<style>
+  body { margin: 0; background: #ffffff; color: oklch(0.32 0.03 258);
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px; line-height: 22.4px; font-feature-settings: "cv11"; }
+  a { color: oklch(0.47 0.22 273); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 2px solid oklch(0.47 0.22 273); outline-offset: 2px; }
+  .mono { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 14px; }
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid oklch(0.92 0.008 255 / 0.6); }
+  .row:last-child { border-bottom: none; }
+  .lbl { font-size: 14px; color: oklch(0.55 0.03 258); flex: 0 0 auto; }
+  .val { font-size: 14px; font-weight: 500; color: oklch(0.21 0.04 265); text-align: right; min-width: 0; }
+  .sub { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: oklch(0.55 0.03 258); margin-top: 2px; }
+</style>
+</helmet>
+
+<div style="max-width: 1280px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px;">
+
+  <!-- Mock-up control: not part of the UI -->
+  <div data-screen-label="Mock-up state" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px dashed oklch(0.87 0.01 255); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: oklch(0.55 0.03 258);">
+    <span>Mock-up state (not part of the page)</span>
+    <div role="group" aria-label="Mock-up state" style="display: inline-flex; background: oklch(0.97 0.005 255); border-radius: 8px; padding: 3px; gap: 2px;">
+      <sc-for list="{{ scenarios }}" as="s" hint-placeholder-count="3">
+        <button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="height: 26px; border: none; border-radius: 6px; padding: 0 10px; font-size: 13px; font-weight: 500; cursor: pointer; background: {{ s.bg }}; color: {{ s.fg }}; box-shadow: {{ s.shadow }};">{{ s.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <div data-screen-label="Header">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; color: oklch(0.21 0.04 265);">Couriers</h1>
+      <span style="font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 2px 8px; background: {{ envBg }}; color: {{ envFg }};">{{ envName }}</span>
+    </div>
+    <div style="font-size: 15px; color: oklch(0.55 0.03 258); margin-top: 4px;">How this environment sends mail, and who it really reaches</div>
+  </div>
+
+  <!-- Reach -->
+  <section data-screen-label="Reach" aria-label="Who mail reaches" style="border: 1px solid {{ reachBorder }}; background: {{ reachBg }}; border-radius: 12px; padding: 14px 16px; display: flex; align-items: flex-start; gap: 12px;">
+    <i class="{{ reachIcon }}" aria-hidden="true" style="font-size: 16px; line-height: 24px; color: {{ reachFg }}; width: 18px; text-align: center;"></i>
+    <div style="flex: 1; min-width: 0;">
+      <div style="font-size: 16px; line-height: 24px; font-weight: 600; color: oklch(0.21 0.04 265);">{{ reachHeadline }}</div>
+      <div style="font-size: 14px; line-height: 20px; color: oklch(0.55 0.03 258); margin-top: 2px;">{{ reachDetail }}</div>
+    </div>
+    <sc-if value="{{ showShredLink }}" hint-placeholder-val="{{ true }}">
+      <a href="#" style="flex: 0 0 auto; font-size: 14px; font-weight: 500; line-height: 24px;">See shredded mail</a>
+    </sc-if>
+  </section>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start;">
+
+    <!-- Courier card -->
+    <section data-screen-label="Courier" aria-labelledby="courier-h" style="border: 1px solid oklch(0.92 0.008 255); border-radius: 12px; padding: 16px;">
+      <div style="display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;">
+        <h2 id="courier-h" style="margin: 0; font-size: 16px; line-height: 1; font-weight: 600; color: oklch(0.21 0.04 265);">Courier: {{ courierName }}</h2>
+        <a href="#" style="font-size: 13px;">Change on Settings</a>
+      </div>
+      <p style="margin: 8px 0 4px; font-size: 14px; line-height: 20px; color: oklch(0.55 0.03 258);">{{ courierDesc }}</p>
+      <sc-if value="{{ chosen }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 6px 0 4px; font-size: 13px; line-height: 18px; color: oklch(0.52 0.13 60); display: flex; gap: 6px; align-items: baseline;"><i class="fa-solid fa-circle-info" aria-hidden="true" style="font-size: 11px;"></i><span>Chosen on the Settings page in place of configuration's <span class="mono" style="font-size: 13px;">{{ configured }}</span>.</span></p>
+      </sc-if>
+      <dl style="margin: 8px 0 0;">
+        <div class="row">
+          <dt class="lbl">Worker</dt>
+          <dd class="val" style="margin: 0;"><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 2px 8px; background: {{ workerBg }}; color: {{ workerFg }};">{{ workerText }}</span></dd>
+        </div>
+        <sc-if value="{{ isMailgun }}" hint-placeholder-val="{{ true }}">
+          <div class="row">
+            <dt class="lbl">Sending domains</dt>
+            <dd class="val" style="margin: 0;">
+              <sc-for list="{{ domains }}" as="d" hint-placeholder-count="1"><span class="mono" style="display: block;">{{ d }}</span></sc-for>
+              <span class="sub">Listed when this environment holds a key for it</span>
+            </dd>
+          </div>
+          <div class="row">
+            <dt class="lbl">Delivery events</dt>
+            <dd class="val" style="margin: 0;"><span style="display: inline-flex; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 2px 8px; background: {{ eventsBg }}; color: {{ eventsFg }};">{{ eventsText }}</span><a href="#" class="sub" style="color: oklch(0.47 0.22 273);">{{ eventsLink }}</a></dd>
+          </div>
+        </sc-if>
+        <div class="row">
+          <dt class="lbl">Message bodies kept for</dt>
+          <dd class="val" style="margin: 0;">30 days<span class="sub">After a dispatch finishes</span></dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- Allowed recipients -->
+    <section data-screen-label="Allowed recipients" aria-labelledby="allowed-h" style="border: 1px solid oklch(0.92 0.008 255); border-radius: 12px; padding: 16px;">
+      <h2 id="allowed-h" style="margin: 0; font-size: 16px; line-height: 1; font-weight: 600; color: oklch(0.21 0.04 265);">Allowed recipients</h2>
+      <sc-if value="{{ chosen }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 8px 0 0; font-size: 13px; line-height: 18px; color: oklch(0.55 0.03 258); background: oklch(0.97 0.005 255); border-radius: 6px; padding: 6px 10px;">Not in force while Shredder is the courier: nothing is delivered to anyone.</p>
+      </sc-if>
+      <sc-if value="{{ limited }}" hint-placeholder-val="{{ true }}">
+        <p style="margin: 8px 0 12px; font-size: 14px; line-height: 20px; color: oklch(0.55 0.03 258);">Mail is delivered only to these addresses and domains. Mail to anyone else is shredded, except a dispatch of one message whose client and tag are listed below.</p>
+        <div style="font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258); margin-bottom: 6px;">Delivered to</div>
+        <ul style="list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px;">
+          <sc-for list="{{ allowed }}" as="a" hint-placeholder-count="2">
+            <li class="mono" style="font-size: 13px; border: 1px solid oklch(0.92 0.008 255); border-radius: 6px; padding: 2px 8px; background: oklch(0.985 0.003 255);">{{ a }}</li>
+          </sc-for>
+        </ul>
+        <div style="font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258); margin-bottom: 4px;">Always delivered</div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+          <thead>
+            <tr style="border-bottom: 1px solid oklch(0.92 0.008 255);">
+              <th scope="col" style="text-align: left; padding: 6px 12px 6px 0; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258); width: 30%;">Client</th>
+              <th scope="col" style="text-align: left; padding: 6px 0; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258);">Tag</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rules }}" as="r" hint-placeholder-count="3">
+              <tr style="border-bottom: 1px solid oklch(0.92 0.008 255 / 0.6);">
+                <td style="padding: 8px 12px 8px 0; vertical-align: top;"><a href="#" class="mono">{{ r.client }}</a></td>
+                <td style="padding: 8px 0;"><span class="mono" style="word-break: break-word;">{{ r.tag }}</span>
+                  <sc-if value="{{ r.added }}" hint-placeholder-val="{{ false }}"><span class="sub">Added on the client's page by {{ r.by }}</span></sc-if>
+                </td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+        <p style="margin: 10px 0 0; font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258);">Change a client's tags on its page.</p>
+      </sc-if>
+      <sc-if value="{{ unlimited }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 8px 0 0; font-size: 14px; line-height: 20px; color: oklch(0.55 0.03 258);">No list is set, so mail reaches everyone it is addressed to.</p>
+      </sc-if>
+    </section>
+  </div>
+
+  <p style="margin: 0; font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258);">Only the active courier can be changed here, on the Settings page. Anything else on this page comes from configuration, and changing it means editing the configuration and restarting.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 900}, "scenario": {"editor": "enum", "options": ["test", "shredder", "live"], "default": "test"}}'>
+class Component extends DCLogic {
+  state = { scenario: null };
+  renderVals() {
+    const sc = this.state.scenario || this.props.scenario || "test";
+    const ink = "oklch(0.21 0.04 265)", muted = "oklch(0.55 0.03 258)";
+    const seg = on => ({ bg: on ? "#ffffff" : "transparent", fg: on ? ink : muted,
+      shadow: on ? "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)" : "none" });
+    const scenarios = [["test", "Test: Mailgun, allow-list"], ["shredder", "Test: Shredder chosen"], ["live", "Live: Mailgun, everyone"]]
+      .map(([id, label]) => ({ label, on: sc === id, ...seg(sc === id), pick: () => this.setState({ scenario: id }) }));
+
+    const okBg = "oklch(0.72 0.18 152 / 0.15)", okFg = "oklch(0.48 0.13 152)";
+    const S = {
+      test: {
+        envName: "Test", envBg: "oklch(0.6 0.15 245 / 0.14)", envFg: "oklch(0.45 0.15 245)",
+        reachIcon: "fa-solid fa-filter", reachFg: "oklch(0.47 0.22 273)", reachBg: "oklch(0.47 0.22 273 / 0.05)", reachBorder: "oklch(0.47 0.22 273 / 0.25)",
+        reachHeadline: "Mail reaches only @example.com and @mg.example.com",
+        reachDetail: "Everything else is shredded, except 3 always-delivered tags.",
+        showShredLink: true,
+        courierName: "Mailgun", isMailgun: true, chosen: false, configured: "mailgun",
+        courierDesc: "Mail is handed to Mailgun, which delivers it.",
+        limited: true
+      },
+      shredder: {
+        envName: "Test", envBg: "oklch(0.6 0.15 245 / 0.14)", envFg: "oklch(0.45 0.15 245)",
+        reachIcon: "fa-solid fa-ban", reachFg: muted, reachBg: "oklch(0.97 0.005 255)", reachBorder: "oklch(0.92 0.008 255)",
+        reachHeadline: "Mail reaches nobody",
+        reachDetail: "The Shredder courier accepts every message and sends none. Each is kept as a file to look at.",
+        showShredLink: true,
+        courierName: "Shredder", isMailgun: false, chosen: true, configured: "mailgun",
+        courierDesc: "Every message is accepted and none is sent. Each is kept as a file to look at.",
+        limited: true
+      },
+      live: {
+        envName: "Live", envBg: "oklch(0.32 0.02 265)", envFg: "#ffffff",
+        reachIcon: "fa-solid fa-globe", reachFg: okFg, reachBg: "#ffffff", reachBorder: "oklch(0.92 0.008 255)",
+        reachHeadline: "Mail reaches everyone it is addressed to",
+        reachDetail: "No allow-list is set in this environment.",
+        showShredLink: false,
+        courierName: "Mailgun", isMailgun: true, chosen: false, configured: "mailgun",
+        courierDesc: "Mail is handed to Mailgun, which delivers it.",
+        limited: false
+      }
+    }[sc];
+
+    return {
+      scenarios, ...S, unlimited: !S.limited,
+      workerText: "Running", workerBg: okBg, workerFg: okFg,
+      domains: sc === "live" ? ["mg.example.com", "mail.example.com"] : ["mg.example.com"],
+      eventsText: "Receiving", eventsBg: okBg, eventsFg: okFg, eventsLink: "See delivery events",
+      allowed: ["@example.com", "@mg.example.com"],
+      rules: [
+        { client: "lms", tag: "Notification: PasswordResetRequested", added: false, by: "" },
+        { client: "lms", tag: "Notification: UserEmailVerificationRequested", added: false, by: "" },
+        { client: "lms", tag: "Notification: UserOTPActivationCode", added: true, by: "operator/dan@example.com" }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
