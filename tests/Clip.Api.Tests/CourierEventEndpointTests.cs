@@ -202,7 +202,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         if (NoDatabase) return;
         var body = MailgunWebhook.Body(
             "delivered", _clock.Now, Guid.NewGuid(), messageId: "elsewhere@mg.example.org", token: "stranger-1",
-            account: "acct-elsewhere", domain: "MG.Example.org");
+            domain: "MG.Example.org");
 
         var answer = await Report(body);
 
@@ -212,9 +212,9 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
             "select count(*) from public.delivery_event "
             + "where delivery_event_token = 'stranger-1' and delivery_id is null"));
 
-        // Where it came from is kept beside it, so it can be listed by its source.
-        Assert.Equal("acct-elsewhere mg.example.org", Scalar<string>(
-            "select delivery_event_account || ' ' || delivery_event_domain from public.delivery_event "
+        // Its sending domain is kept beside it, so it can be listed by where it came from.
+        Assert.Equal("mg.example.org", Scalar<string>(
+            "select delivery_event_domain from public.delivery_event "
             + "where delivery_event_token = 'stranger-1'"));
 
         // So are the sender's own variables, which outlive the payload.
@@ -290,33 +290,24 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     }
 
     [Fact]
-    public async Task An_event_signed_by_a_second_account_is_taken_when_its_domain_names_the_key()
+    public async Task An_event_signed_by_another_mailgun_account_is_refused()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("second account");
-        var body = MailgunWebhook.Body(
-            "delivered", _clock.Now, deliveries[0].DeliveryId, key: "the-other-accounts-key");
+        var (dispatch, deliveries) = await Send("another account");
 
-        // Until a domain names that account's key, its events are forgeries like any other.
-        Assert.Equal(HttpStatusCode.NotAcceptable, (await Post(body)).StatusCode);
+        // Even about a delivery Clip is waiting on: a deployment works with one account.
+        var response = await Post(MailgunWebhook.Body(
+            "delivered", _clock.Now, deliveries[0].DeliveryId, token: "other-account-1",
+            key: "the-other-accounts-key"));
 
-        _couriers.Mailgun.Domains.Add(new MailgunDomainSettings
-        {
-            Domain = "mail.elsewhere.example",
-            ApiKey = "key-elsewhere",
-            WebhookSigningKey = "the-other-accounts-key"
-        });
+        Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
+        Assert.Equal(0L, Scalar<long>(
+            "select count(*) from public.delivery_event where delivery_event_token = 'other-account-1'"));
+        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(dispatch.DispatchId))[0].Status);
 
-        var answer = await Report(body);
-
-        Assert.True(answer.Recorded);
-        Assert.Equal(DeliveryStatus.Delivered, answer.Settled);
-
-        // The first account's events are still taken.
-        var first = await Report(MailgunWebhook.Body(
-            "delivered", _clock.Now, deliveries[1].DeliveryId, recipient: "person2@example.org"));
-        Assert.Equal(DeliveryStatus.Delivered, first.Settled);
-        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(dispatch.DispatchId))[1].Status);
+        // This deployment's own account is still heard.
+        var own = await Report(MailgunWebhook.Body("delivered", _clock.Now, deliveries[0].DeliveryId));
+        Assert.Equal(DeliveryStatus.Delivered, own.Settled);
     }
 
     [Fact]

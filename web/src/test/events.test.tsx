@@ -30,8 +30,6 @@ describe("EventsPage", () => {
     reason: "No such user",
     code: "550",
     courierMessageId: "abc@mg.example.org",
-    account: "acct-main",
-    accountName: "Main account",
     domain: "mg.example.org",
     queue: "prod-a1",
     credential: "key-1",
@@ -52,8 +50,6 @@ describe("EventsPage", () => {
     type: "delivered",
     severity: null,
     recipient: "stranger@example.org",
-    account: "acct-other",
-    accountName: null,
     domain: "mail.example.com",
     queue: null,
     credential: "robot@mail.example.com",
@@ -86,11 +82,6 @@ describe("EventsPage", () => {
         const url = new URL(input, "http://clip.test");
         if (url.pathname === "/api/auth/session") return json(session);
         if (url.pathname === "/api/operator/clients") return json(served);
-        if (url.pathname === "/api/operator/events/accounts")
-          return json([
-            { account: "acct-main", name: "Main account" },
-            { account: "acct-other", name: null },
-          ]);
         if (url.pathname === "/api/operator/events/queues")
           return json([
             { label: "Environment", values: ["dev", "prod"] },
@@ -159,9 +150,8 @@ describe("EventsPage", () => {
     expect(screen.getByText("prod-a1")).toBeInTheDocument();
     expect(screen.getByText("robot@mail.example.com")).toBeInTheDocument();
 
-    // Where each came from: the account by its name, or by its id when it has none.
-    expect(screen.getByText("Main account")).toBeInTheDocument();
-    expect(screen.getByText("acct-other")).toBeInTheDocument();
+    // The domain each was sent from.
+    expect(screen.getByText("mg.example.org")).toBeInTheDocument();
     expect(screen.getByText("mail.example.com")).toBeInTheDocument();
     expect(
       screen.getByText("2 events reported by the couriers since 2026-12-05, newest first"),
@@ -170,7 +160,7 @@ describe("EventsPage", () => {
 
   it("asks for what the address filters by, and chips each filter", async () => {
     const asked = serve([]);
-    show("/events?type=failed&client=mailer&account=acct-main&matched=false&search=reader");
+    show("/events?type=failed&client=mailer&matched=false&search=reader");
 
     expect(await screen.findByTitle("Remove filter: failed")).toBeInTheDocument();
     expect(await screen.findByTitle("Remove filter: Mailer")).toBeInTheDocument();
@@ -180,8 +170,6 @@ describe("EventsPage", () => {
     const first = listed(asked).at(-1)!;
     expect(first.get("type")).toBe("failed");
     expect(first.get("client")).toBe("mailer");
-    expect(first.get("account")).toBe("acct-main");
-    expect(screen.getByTitle("Remove filter: Main account")).toBeInTheDocument();
     expect(first.get("matched")).toBe("false");
     expect(first.get("search")).toBe("reader");
 
@@ -198,7 +186,6 @@ describe("EventsPage", () => {
     expect(await screen.findByText(/Reported by mailgun/)).toBeInTheDocument();
     expect(screen.getByText("failed, permanent")).toBeInTheDocument();
     expect(screen.getByText("No such user")).toBeInTheDocument();
-    expect(screen.getByText("Main account")).toBeInTheDocument();
     expect(screen.getByText("mg.example.org")).toBeInTheDocument();
     expect(screen.getByText(/"event": "failed"/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "December mailout" })).toHaveAttribute(
@@ -247,15 +234,6 @@ describe("EventsPage", () => {
         "1 event about mail Mailer sent through Clip since 2026-12-14, newest first",
       ),
     ).toBeInTheDocument();
-  });
-
-  it("offers a manager no choice of courier account", async () => {
-    // Sent an operator's link, a manager still sees what it asks for and can clear it.
-    serve([bounced], { ...operator, role: "manager", isOperator: false, clients: ["mailer"] });
-    show("/events?account=acct-main");
-
-    expect(await screen.findByTitle("Remove filter: Main account")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Account" })).not.toBeInTheDocument();
   });
 
   it("tells a manager which domain's other mail they see, and lets them pick it out", async () => {

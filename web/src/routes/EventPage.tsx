@@ -141,17 +141,6 @@ export function EventPage() {
         fields={[
           { label: "Courier", value: e.courier },
           {
-            label: "Account",
-            value:
-              e.accountName ??
-              (e.account ? (
-                <span className="font-mono">{e.account}</span>
-              ) : (
-                <Absent>not named</Absent>
-              )),
-            sub: e.accountName && e.account ? e.account : undefined,
-          },
-          {
             label: "Sending domain",
             value: e.domain ? (
               <span className="font-mono">{e.domain}</span>

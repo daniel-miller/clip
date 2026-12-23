@@ -155,8 +155,8 @@ key in the list. Keep every variable plain while Clip is still changing often (d
 | `Clip:Attachments:Path` | `E:\srv\host\<owner>\<env>\attachments\clip` |
 | `Clip:Couriers:Shredder:Path` | `E:\srv\host\<owner>\<env>\shredder\clip` |
 | `Clip:Couriers:Active` | `shredder` or `mailgun` |
-| `Clip:Couriers:Mailgun:Domains` | 🔒 One `{ Domain, ApiKey }` per sending domain. A domain in a second Mailgun account also carries that account's `WebhookSigningKey` |
-| `Clip:Couriers:Mailgun:WebhookSigningKey` | 🔒 The HTTP webhook signing key of the Mailgun account most domains are in. With no key here or on any domain, every delivery event is refused |
+| `Clip:Couriers:Mailgun:Domains` | 🔒 One `{ Domain, ApiKey }` per sending domain, all in one Mailgun account |
+| `Clip:Couriers:Mailgun:WebhookSigningKey` | 🔒 The HTTP webhook signing key of that Mailgun account. Without it every delivery event is refused |
 | `Clip:Couriers:AllowedRecipients` | Addresses and `@domains` mail may really reach. Empty on live |
 | `Clip:Couriers:AlwaysDeliver` | One `{ Client, Tag }` per kind of mail that reaches its recipient past `AllowedRecipients`, one message to a dispatch. These are the defaults; a client's managers add and take away tags on its page. Empty on live |
 | `Clip:Operators:SessionSecret` | 🔒 At least 32 characters. Signs the session cookie |
@@ -190,30 +190,24 @@ log file is not open yet when configuration fails.
   the credential. Test and live each get their own address; an event about the other
   environment's mail is kept for `RetainDays` and matches nothing.
 
-### Two Mailgun accounts
+### One Mailgun account
 
-Clip can send from domains in more than one Mailgun account. Nothing in the request chooses an
-account: a dispatch names its sending domain, and the domain's entry holds the key of the
-account it is in. The value of `Clip:Couriers:Mailgun:Domains`, for two domains in two
-accounts:
+A deployment of Clip works with one Mailgun account. A dispatch names its sending domain, and the
+domain's entry holds that domain's key. To send through a second account, set up a second
+deployment, with a host name, database and settings of its own. The value of
+`Clip:Couriers:Mailgun:Domains`, for two domains:
 
 ```json
 [
-  { "Domain": "mg.example.org", "ApiKey": "<a sending key from the first account>" },
-  {
-    "Domain": "mail.example.com",
-    "ApiKey": "<a sending key from the second account>",
-    "WebhookSigningKey": "<the second account's signing key>"
-  }
+  { "Domain": "mg.example.org", "ApiKey": "<a sending key for mg.example.org>" },
+  { "Domain": "mail.example.com", "ApiKey": "<a sending key for mail.example.com>" }
 ]
 ```
 
-- [ ] **Each account signs its own events.** An event is taken when any configured signing
-  key signed it. Leave the second account's key out and every event about its mail is refused
-  as unsigned, so those deliveries stay `queued`.
-- [ ] **The webhook address is added in both accounts**, on each sending domain.
+- [ ] **The signing key is that account's.** An event signed by any other account is refused with
+  406, which Mailgun does not retry, so point only this account's webhooks at the deployment.
 - [ ] **Grant by client.** Give each client only the domains it sends from, so no client can
-  send from another's account.
+  send from another's.
 
 ### Letting people sign in
 

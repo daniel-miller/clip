@@ -40,9 +40,9 @@ public sealed class CourierEventsController(
     [ProducesResponseType(typeof(CourierEventResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Mailgun(CancellationToken cancellationToken)
     {
-        var keys = settings.Mailgun.SigningKeys();
+        var key = settings.Mailgun.WebhookSigningKey.Trim();
 
-        if (keys.Count == 0)
+        if (key.Length == 0)
         {
             // Not configured is not the same as forged, and this line is the only place the
             // difference shows. Mailgun keeps the event and tries again.
@@ -59,19 +59,7 @@ public sealed class CourierEventsController(
         var body = await reader.ReadToEndAsync(cancellationToken);
 
         var now = clock.GetUtcNow();
-        // The domains can be in more than one Mailgun account, and each account signs with its
-        // own key. An event is taken when any of them signed it; nothing in the event says
-        // which account it came from before the signature has been checked.
-        var refusal = EventRefusal.Unsigned;
-        CourierEvent? read = null;
-
-        foreach (var key in keys)
-        {
-            refusal = CourierEvents.Read(body, key, now, out read);
-
-            if (refusal is not EventRefusal.Unsigned)
-                break;
-        }
+        var refusal = CourierEvents.Read(body, key, now, out var read);
 
         if (refusal is not EventRefusal.None || read is null)
         {

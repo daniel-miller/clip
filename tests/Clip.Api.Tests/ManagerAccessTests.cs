@@ -601,9 +601,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
 
         var opened = Reported(delivery, "opened", $"reader-{mark}@example.org");
         var bounced = Reported(delivery, "failed", $"reader-{mark}@example.org", "permanent", "No such user");
-        var stray = Reported(null, "delivered", $"stranger-{mark}@example.org", account: "acct-other");
-
-        _couriers.Mailgun.Accounts["acct-main"] = "Main account";
+        var stray = Reported(null, "delivered", $"stranger-{mark}@example.org");
 
         var ana = await SignedIn("acme", "ticket-ana");
 
@@ -624,24 +622,11 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Equal("mailer", first.ClientHandle);
         Assert.Null(first.Payload);
 
-        // Where it came from, with the name the deployment gives the account. One with no name
-        // is known by its id alone.
-        Assert.Equal("acct-main", first.Account);
-        Assert.Equal("Main account", first.AccountName);
         Assert.Equal("mg.example.org", first.Domain);
 
         var unmatched = all.Items.Single(x => x.EventId == stray);
         Assert.Null(unmatched.DeliveryId);
         Assert.Null(unmatched.ClientHandle);
-        Assert.Equal("acct-other", unmatched.Account);
-        Assert.Null(unmatched.AccountName);
-
-        Assert.Equal([stray], (await Events(ana, $"search={mark}&account=acct-other")).Items.Select(x => x.EventId));
-        Assert.Equal(2, (await Events(ana, $"search={mark}&account=acct-main")).Total);
-
-        var accounts = (await ana.GetFromJsonAsync<List<EventAccount>>("operator/events/accounts"))!;
-        Assert.Equal("Main account", accounts.Single(x => x.Account == "acct-main").Name);
-        Assert.Null(accounts.Single(x => x.Account == "acct-other").Name);
 
         Assert.Equal([bounced], (await Events(ana, $"search={mark}&type=failed")).Items.Select(x => x.EventId));
         Assert.Equal([stray], (await Events(ana, $"search={mark}&matched=false")).Items.Select(x => x.EventId));
@@ -742,7 +727,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var theirs = Reported(
             await FirstDelivery((await Submit(LearningKey, "events", "Learning notice")).DispatchId),
             "delivered", $"theirs-{mark}@example.org");
-        var stray = Reported(null, "delivered", $"stranger-{mark}@example.org", account: $"acct-{mark}");
+        var stray = Reported(null, "delivered", $"stranger-{mark}@example.org");
 
         var ben = await SignedIn("globex", "ticket-ben");
 
@@ -757,11 +742,6 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Equal(HttpStatusCode.OK, (await ben.GetAsync($"operator/events/{mine}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/events/{theirs}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/events/{stray}")).StatusCode);
-
-        // An account that sent nothing of theirs is not named to them.
-        var accounts = await ben.GetFromJsonAsync<List<EventAccount>>("operator/events/accounts");
-        Assert.Contains(accounts!, x => x.Account == "acct-main");
-        Assert.DoesNotContain(accounts!, x => x.Account == $"acct-{mark}");
 
         // Nobody reads them without signing in.
         Assert.Equal(HttpStatusCode.Unauthorized, (await Browser().GetAsync("operator/events")).StatusCode);
@@ -837,17 +817,17 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     /// </summary>
     private Guid Reported(
         Guid? deliveryId, string type, string recipient, string? severity = null, string? reason = null,
-        string account = "acct-main", string domain = "mg.example.org", string? queue = null,
+        string domain = "mg.example.org", string? queue = null,
         string? credential = null)
     {
         using var command = _database.DataSource!.CreateCommand("""
             insert into public.delivery_event (
                 delivery_id, delivery_event_courier, delivery_event_type, delivery_event_severity,
                 delivery_event_recipient, delivery_event_reason, delivery_event_occurred_at,
-                delivery_event_token, delivery_event_payload, delivery_event_account,
-                delivery_event_domain, delivery_event_variables, delivery_event_credential)
-            values ($1, 'mailgun', $2, $3, $4, $5, $6, $7, jsonb_build_object('recipient', $4), $8, $9,
-                case when $10::text is null then null else jsonb_build_object('queue-name', $10::text) end, $11)
+                delivery_event_token, delivery_event_payload, delivery_event_domain,
+                delivery_event_variables, delivery_event_credential)
+            values ($1, 'mailgun', $2, $3, $4, $5, $6, $7, jsonb_build_object('recipient', $4), $8,
+                case when $9::text is null then null else jsonb_build_object('queue-name', $9::text) end, $10)
             returning delivery_event_id;
             """);
 
@@ -858,7 +838,6 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         command.Parameters.AddWithValue(reason is null ? DBNull.Value : reason);
         command.Parameters.AddWithValue(DateTime.UtcNow.AddSeconds(++_reported));
         command.Parameters.AddWithValue(Guid.NewGuid().ToString("N"));
-        command.Parameters.AddWithValue(account);
         command.Parameters.AddWithValue(domain);
         command.Parameters.AddWithValue(queue is null ? DBNull.Value : queue);
         command.Parameters.AddWithValue(credential is null ? DBNull.Value : credential);

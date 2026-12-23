@@ -165,9 +165,8 @@ delivery belongs to a client they manage. Couriers are an operator's only:
 | `GET /operator/dispatches/{id}` | One dispatch with its counts |
 | `GET /operator/dispatches/{id}/deliveries` | Its deliveries, in the order submitted. Filters: `status`, `address`; pages with `page` and `pageSize` (25 unless asked), and answers the `total` |
 | `GET /operator/deliveries/{id}/events` | What the courier reported about one delivery |
-| `GET /operator/events` | What the couriers reported, newest first, each with the dispatch and client it is about. Filters: `type`, `client`, `account` (the courier's id for the account it came from), `search` (recipient, domain, queue, what it was sent with, courier message id or reason) and `matched` (`false` for events about mail not sent through this Clip, which an operator is shown, and a manager on a domain opened to their client); pages with `page` and `pageSize` (25 unless asked), and answers the `total` and `oldestAt`, when Clip received the oldest that matches |
+| `GET /operator/events` | What the couriers reported, newest first, each with the dispatch and client it is about. Filters: `type`, `client`, `search` (recipient, domain, queue, what it was sent with, courier message id or reason) and `matched` (`false` for events about mail not sent through this Clip, which an operator is shown, and a manager on a domain opened to their client); pages with `page` and `pageSize` (25 unless asked), and answers the `total` and `oldestAt`, when Clip received the oldest that matches |
 | `GET /operator/events/queues` | The parts of the queue names among the events, each with its name from `Clip:Couriers:Mailgun:QueueParts` and the values seen. Filter the list by them with `queue1` and `queue2` |
-| `GET /operator/events/accounts` | The courier accounts the events came from, each with its name from `Clip:Couriers:Mailgun:Accounts` |
 | `GET /operator/events/{id}` | One event, with what the courier sent while that is kept |
 | `GET /operator/deliveries/{id}/message` | The message that delivery carries: sender, recipient, subject and body |
 | `GET /operator/shredded` | The newest messages the shredder kept, `take` of them (100 unless asked, 500 at most). Filter them by the parts of their queue's name with `queue1` and `queue2` |
@@ -276,8 +275,9 @@ one in use:
   as an HTML file to `Clip:Couriers:Shredder:Path` (or only logging it when the path is blank)
   and keeping the newest `Keep` files. A clone or a test environment runs the whole path and
   no mail reaches a real mailbox.
-- **`mailgun`** sends. Each sending domain has its own entry, because each has its own API key
-  in Mailgun:
+- **`mailgun`** sends, through one Mailgun account. Each of the account's sending domains has
+  its own entry, because each has its own API key in Mailgun. Mail from a second account needs a
+  second deployment of Clip:
 
 ```json
 {
@@ -641,18 +641,8 @@ the Mailgun account. With the key blank every event is turned away with 503, and
 trying until it is set. An event that is unsigned, unreadable, or more than fifteen minutes old
 is refused with 406, which is the answer Mailgun does not retry.
 
-Every event says which Mailgun account and which sending domain it came from, and Clip keeps
-both beside the event, so the events page can show and filter by them. An account is known by
-Mailgun's id for it. To show a name in its place, list the account under
-`Clip:Couriers:Mailgun:Accounts`, with the id as the key and the name as the value:
-
-```json
-"Mailgun": {
-  "Accounts": { "0123456789abcdef01234567": "Main account" }
-}
-```
-
-An account with no name there is shown by its id.
+Every event says which sending domain it came from, and Clip keeps that beside the event, so the
+events page can show it and search by it.
 
 An application that sends to Mailgun can attach variables of its own to a message, and Mailgun
 returns them on every event about it. Clip keeps them beside the event, where they outlive the

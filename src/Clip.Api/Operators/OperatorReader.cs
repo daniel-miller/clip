@@ -168,12 +168,6 @@ public sealed class OperatorCourierEvent
 
     public string? CourierMessageId { get; set; }
 
-    /// <summary>The courier's identifier for the account the event came from.</summary>
-    public string? Account { get; set; }
-
-    /// <summary>What this deployment calls that account. Null when it has given it no name.</summary>
-    public string? AccountName { get; set; }
-
     /// <summary>The sending domain the event is about.</summary>
     public string? Domain { get; set; }
 
@@ -459,7 +453,6 @@ public interface IOperatorReader
     /// <summary>One page of what the couriers reported, newest first.</summary>
     /// <param name="type">Only events of this type.</param>
     /// <param name="client">Only events about this client's mail, by its handle.</param>
-    /// <param name="account">Only events from this account, by the courier's identifier.</param>
     /// <param name="search">Text in the recipient, the courier's message id, the domain or the reason.</param>
     /// <param name="matched">True for events about mail Clip sent, false for the rest, null for both.</param>
     /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
@@ -470,7 +463,7 @@ public interface IOperatorReader
     /// </param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorCourierEventPage> ListCourierEventsAsync(
-        string? type, string? client, string? account, string? search, bool? matched, int page,
+        string? type, string? client, string? search, bool? matched, int page,
         int pageSize, IReadOnlyList<string>? within = null, EventQueue? queue = null,
         CancellationToken ct = default);
 
@@ -480,12 +473,6 @@ public interface IOperatorReader
     /// </summary>
     Task<IReadOnlyList<EventQueueName>> ListEventQueuesAsync(
         IReadOnlyList<string>? within, EventQueue queue, CancellationToken ct = default);
-
-    /// <summary>The accounts the listed events came from, by the courier's identifier.</summary>
-    /// <param name="within">The handles of the only clients whose events to read. Null reads all.</param>
-    /// <param name="ct">Cancels the read.</param>
-    Task<IReadOnlyList<string>> ListEventAccountsAsync(
-        IReadOnlyList<string>? within = null, CancellationToken ct = default);
 
     /// <summary>One event with what the courier sent, or null when there is none to show.</summary>
     Task<OperatorCourierEvent?> FindCourierEventAsync(
@@ -894,7 +881,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             e.delivery_event_reason              as Reason,
             e.delivery_event_code                as Code,
             e.delivery_event_courier_message_id  as CourierMessageId,
-            e.delivery_event_account             as Account,
             e.delivery_event_domain              as Domain,
             nullif(e.delivery_event_variables ->> @queueVariable::text, '') as Queue,
             e.delivery_event_credential          as Credential,
@@ -948,7 +934,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
           and
         """ + CourierEventWithin + """
 
-          and (@account::text is null or e.delivery_event_account = @account)
           and (@matched::boolean is null or (e.delivery_id is not null) = @matched)
           and (@queueFirst::text is null or
         """ + " " + QueueFirst + """
@@ -991,7 +976,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         """ + CourierEventWithin + ";";
 
     public async Task<OperatorCourierEventPage> ListCourierEventsAsync(
-        string? type, string? client, string? account, string? search, bool? matched, int page,
+        string? type, string? client, string? search, bool? matched, int page,
         int pageSize, IReadOnlyList<string>? within = null, EventQueue? queue = null,
         CancellationToken ct = default)
     {
@@ -1003,7 +988,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             queueRest = Blank(queue?.Rest),
             type = Blank(type)?.ToLowerInvariant(),
             client = Blank(client),
-            account = Blank(account),
             within = within?.ToArray(),
             matched,
             search = Contains(search)
@@ -1024,7 +1008,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 filter.queueRest,
                 filter.type,
                 filter.client,
-                filter.account,
                 filter.within,
                 filter.matched,
                 filter.search,
@@ -1041,26 +1024,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             Page = page,
             PageSize = pageSize
         };
-    }
-
-    private const string ListEventAccountsSql = """
-        select distinct e.delivery_event_account
-        """ + CourierEventSource + """
-
-        where e.delivery_event_account is not null
-          and
-        """ + CourierEventWithin + """
-
-        order by 1;
-        """;
-
-    public async Task<IReadOnlyList<string>> ListEventAccountsAsync(
-        IReadOnlyList<string>? within = null, CancellationToken ct = default)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-
-        return (await connection.QueryAsync<string>(new CommandDefinition(
-            ListEventAccountsSql, new { within = within?.ToArray() }, cancellationToken: ct))).AsList();
     }
 
     public async Task<OperatorCourierEvent?> FindCourierEventAsync(

@@ -41,9 +41,6 @@ public sealed record CourierEvent
     /// </summary>
     public Guid? DeliveryId { get; init; }
 
-    /// <summary>The courier's identifier for the account the event came from.</summary>
-    public string? Account { get; init; }
-
     /// <summary>The sending domain the event is about, in lower case.</summary>
     public string? Domain { get; init; }
 
@@ -198,7 +195,6 @@ public static class CourierEvents
                 OccurredAt = Occurred(data) ?? signedAt,
                 Token = token,
                 DeliveryId = DeliveryId(data),
-                Account = Named(data, "account", "id"),
                 Domain = Named(data, "domain", "name")?.ToLowerInvariant(),
                 Variables = Variables(data),
                 Credential = Credential(data),

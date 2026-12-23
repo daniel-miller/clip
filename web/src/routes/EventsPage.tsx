@@ -29,7 +29,6 @@ import { eventTypeText } from "@/lib/status";
 import {
   courierEventTypes,
   type Client,
-  type EventAccount,
   type EventQueuePart,
   type ReportedEventPage,
 } from "@/lib/types";
@@ -39,7 +38,7 @@ const COLUMNS: GridColumn[] = [
   { key: "occurredAt", label: "Time", width: "190px" },
   { key: "type", label: "Event", width: "190px" },
   { key: "recipient", label: "Recipient" },
-  { key: "source", label: "Source", width: "210px" },
+  { key: "domain", label: "Sending domain", width: "210px" },
   { key: "queue", label: "Queue", width: "170px" },
   { key: "mail", label: "Dispatch" },
   { key: "reason", label: "Reason" },
@@ -60,7 +59,6 @@ export function EventsPage() {
   const [params, setParams] = useSearchParams();
   const type = params.get("type") ?? "";
   const client = params.get("client") ?? "";
-  const account = params.get("account") ?? "";
   const matched = params.get("matched") ?? "";
   // The two parts of a queue's name, whatever this deployment calls them.
   const queue1 = params.get("queue1") ?? "";
@@ -88,7 +86,7 @@ export function EventsPage() {
   );
 
   const settled = useDebouncedValue(search.trim(), 300);
-  const filtering = Boolean(type || client || account || matched || queue1 || queue2 || settled);
+  const filtering = Boolean(type || client || matched || queue1 || queue2 || settled);
 
   const clients = useQuery({
     queryKey: ["clients"],
@@ -111,15 +109,6 @@ export function EventsPage() {
     : `about mail ${list(managed.map((c) => c.name)) || "your clients"} sent through Clip` +
       (openDomains.length > 0 ? ` and all mail from ${list(openDomains)}` : "");
 
-  // The accounts the events came from. With one there is nothing to choose between, and only an
-  // operator chooses: a manager is offered no account at all.
-  const accounts = useQuery({
-    queryKey: ["reported-events", "accounts"],
-    queryFn: () => api<EventAccount[]>("/operator/events/accounts"),
-    staleTime: 5 * 60 * 1000,
-  });
-  const choosesAccount = isOperator && ((accounts.data?.length ?? 0) > 1 || Boolean(account));
-
   // The parts of the senders' queue names, such as an environment, each a filter of its own.
   // What they are called is the deployment's to say, so a deployment that says nothing has none.
   const queues = useQuery({
@@ -133,13 +122,12 @@ export function EventsPage() {
   ].filter((x) => x.part && (x.part.values.length > 0 || x.value));
 
   const events = useQuery({
-    queryKey: ["reported-events", type, client, account, matched, queue1, queue2, settled, page],
+    queryKey: ["reported-events", type, client, matched, queue1, queue2, settled, page],
     queryFn: () =>
       api<ReportedEventPage>(
         withQuery("/operator/events", {
           type,
           client,
-          account,
           matched,
           queue1,
           queue2,
@@ -176,12 +164,10 @@ export function EventsPage() {
   }, [events.data, events.isPlaceholderData, page, totalPages, toPage]);
 
   const clientName = clients.data?.find((c) => c.handle === client)?.name ?? client;
-  const accountName = accounts.data?.find((a) => a.account === account)?.name ?? account;
 
   const chips = [
     type && { key: "type", label: type, clear: () => update({ type: "" }) },
     client && { key: "client", label: clientName, clear: () => update({ client: "" }) },
-    account && { key: "account", label: accountName, clear: () => update({ account: "" }) },
     matched && {
       key: "matched",
       label: MATCHED_LABEL[matched] ?? matched,
@@ -197,7 +183,7 @@ export function EventsPage() {
   ].filter(Boolean) as FilterChip[];
 
   const clearAll = () =>
-    update({ type: "", client: "", account: "", matched: "", queue1: "", queue2: "", search: "" });
+    update({ type: "", client: "", matched: "", queue1: "", queue2: "", search: "" });
 
   return (
     <SearchContainer>
@@ -253,22 +239,6 @@ export function EventsPage() {
               {(clients.data ?? []).map((c) => (
                 <option key={c.handle} value={c.handle}>
                   {c.name}
-                </option>
-              ))}
-            </SelectControl>
-          )}
-
-          {choosesAccount && (
-            <SelectControl
-              label="Account"
-              value={account}
-              onChange={(value) => update({ account: value })}
-              className="max-w-[240px] min-w-[170px]"
-            >
-              <option value="">Account: all</option>
-              {(accounts.data ?? []).map((a) => (
-                <option key={a.account} value={a.account}>
-                  {a.name ?? a.account}
                 </option>
               ))}
             </SelectControl>
@@ -344,15 +314,8 @@ export function EventsPage() {
                   <div className="truncate" title={event.recipient ?? undefined}>
                     {event.recipient ?? <span className="text-muted-foreground">No recipient</span>}
                   </div>
-                  <div className="min-w-0">
-                    {event.accountName ? (
-                      <div className="truncate">{event.accountName}</div>
-                    ) : (
-                      <div className="truncate font-mono text-xs">{event.account}</div>
-                    )}
-                    <div className="text-muted-foreground truncate font-mono text-xs">
-                      {event.domain}
-                    </div>
+                  <div className="truncate font-mono text-xs" title={event.domain ?? undefined}>
+                    {event.domain}
                   </div>
                   {/* The sender's own word for where the message came from. Mail with none is
                       told apart by what it was sent with, which is all the courier knows. */}

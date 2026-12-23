@@ -165,10 +165,6 @@ export interface ReportedEvent extends CourierEvent {
   eventId: string;
   courier: string;
   courierMessageId: string | null;
-  /** The courier's identifier for the account the event came from. */
-  account: string | null;
-  /** What this deployment calls that account. Null when it has given it no name. */
-  accountName: string | null;
   /** The sending domain the event is about. */
   domain: string | null;
   /** Which of the sender's queues the message came from. Null when the sender named none. */
@@ -190,12 +186,6 @@ export interface ReportedEvent extends CourierEvent {
 export interface EventQueuePart {
   label: string;
   values: string[];
-}
-
-/** A courier account events came from, with the name this deployment gives it. */
-export interface EventAccount {
-  account: string;
-  name: string | null;
 }
 
 export interface ReportedEventPage {

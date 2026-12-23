@@ -129,17 +129,10 @@ public sealed class MailgunSettings
 
     /// <summary>
     /// The key Mailgun signs its delivery events with, from the account's webhook settings.
-    /// It is the key of the account most of the domains belong to; a domain in another account
-    /// names its own. With no key here or on any domain every event is refused, so nothing
-    /// unsigned is ever recorded.
+    /// A deployment works with one Mailgun account, so there is one key. Without it every event
+    /// is refused, so nothing unsigned is ever recorded.
     /// </summary>
     public string WebhookSigningKey { get; set; } = string.Empty;
-
-    /// <summary>
-    /// What to call each Mailgun account whose events arrive here, by the account id Mailgun
-    /// puts in every event. An account with no name is shown by its id.
-    /// </summary>
-    public Dictionary<string, string> Accounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The variable, among those a sender attaches to its own messages, that says which of the
@@ -160,28 +153,6 @@ public sealed class MailgunSettings
     /// offers none, and a third name is ignored.
     /// </summary>
     public List<string> QueueParts { get; set; } = [];
-
-    /// <summary>The name given to an account, or null when it has none.</summary>
-    public string? AccountName(string? account) =>
-        account is not null
-        && Accounts.TryGetValue(account, out var name)
-        && !string.IsNullOrWhiteSpace(name)
-            ? name.Trim()
-            : null;
-
-    /// <summary>
-    /// Every key an event may be signed with: this account's, and that of each domain that
-    /// names one. Mailgun signs per account, and the domains here can be in more than one.
-    /// </summary>
-    public IReadOnlyList<string> SigningKeys() =>
-    [
-        .. Domains
-            .Select(x => x.WebhookSigningKey)
-            .Prepend(WebhookSigningKey)
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Select(x => x!.Trim())
-            .Distinct(StringComparer.Ordinal)
-    ];
 
     public IReadOnlyList<string> Problems()
     {
@@ -229,10 +200,4 @@ public sealed class MailgunDomainSettings
 
     /// <summary>Only for a domain in a different Mailgun region from the rest.</summary>
     public string? BaseUrl { get; set; }
-
-    /// <summary>
-    /// Only for a domain in a different Mailgun account from the rest: that account's HTTP
-    /// webhook signing key. The domain's <see cref="ApiKey"/> is already its own account's.
-    /// </summary>
-    public string? WebhookSigningKey { get; set; }
 }

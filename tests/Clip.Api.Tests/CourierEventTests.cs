@@ -27,7 +27,6 @@ internal static class MailgunWebhook
         string key = Key,
         object? deliveryStatus = null,
         string? reason = null,
-        string? account = null,
         string? domain = null,
         string? queue = null,
         string? credential = null)
@@ -48,7 +47,6 @@ internal static class MailgunWebhook
         if (queue is not null)
             ((Dictionary<string, string>)data["user-variables"]!)["queue-name"] = queue;
         if (credential is not null) data["api-key-id"] = credential;
-        if (account is not null) data["account"] = new { id = account };
         if (domain is not null) data["domain"] = new { name = domain };
         if (severity is not null) data["severity"] = severity;
         if (reason is not null) data["reason"] = reason;
@@ -79,7 +77,7 @@ public sealed class CourierEventTests
             "failed", Now, deliveryId, severity: "permanent", messageId: "abc@mg.example.org",
             token: "token-1", reason: "bounce",
             deliveryStatus: new { code = 550, message = "5.1.1 No such user" },
-            account: "acct-1", domain: "MG.Example.org", queue: "prod-a1", credential: "postmaster@mg.example.org");
+            domain: "MG.Example.org", queue: "prod-a1", credential: "postmaster@mg.example.org");
 
         var refusal = CourierEvents.Read(body, MailgunWebhook.Key, Now, out var read);
 
@@ -93,7 +91,6 @@ public sealed class CourierEventTests
         Assert.Equal("550", read.Code);
         Assert.Equal("token-1", read.Token);
         Assert.Equal(deliveryId, read.DeliveryId);
-        Assert.Equal("acct-1", read.Account);
         Assert.Equal("mg.example.org", read.Domain);
         Assert.Equal("postmaster@mg.example.org", read.Credential);
         using (var variables = JsonDocument.Parse(read.Variables!))
@@ -104,13 +101,12 @@ public sealed class CourierEventTests
     }
 
     [Fact]
-    public void An_event_that_names_no_account_or_domain_is_read_without_them()
+    public void An_event_that_names_no_domain_or_credential_is_read_without_them()
     {
         Assert.Equal(EventRefusal.None, CourierEvents.Read(
             MailgunWebhook.Body("delivered", Now), MailgunWebhook.Key, Now, out var read));
 
-        Assert.Null(read!.Account);
-        Assert.Null(read.Domain);
+        Assert.Null(read!.Domain);
         Assert.Null(read.Credential);
     }
 

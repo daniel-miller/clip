@@ -148,7 +148,6 @@ public sealed partial class OperatorController(
     /// </remarks>
     /// <param name="type">Only events of this type, such as delivered or failed.</param>
     /// <param name="client">Only events about this client's mail, by its handle.</param>
-    /// <param name="account">Only events from this courier account, by the courier's identifier.</param>
     /// <param name="search">Text in the recipient, the courier's message id, the domain or the reason.</param>
     /// <param name="matched">True for events about mail Clip sent, false for the rest.</param>
     /// <param name="queue1">Only events whose queue's first part is this, such as an environment.</param>
@@ -158,15 +157,14 @@ public sealed partial class OperatorController(
     [HttpGet("operator/events")]
     [ProducesResponseType(typeof(OperatorCourierEventPage), StatusCodes.Status200OK)]
     public async Task<IActionResult> CourierEvents(
-        [FromQuery] string? type, [FromQuery] string? client, [FromQuery] string? account,
-        [FromQuery] string? search, [FromQuery] bool? matched, [FromQuery] string? queue1,
-        [FromQuery] string? queue2, [FromQuery] int page = 1,
-        [FromQuery] int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)
+        [FromQuery] string? type, [FromQuery] string? client, [FromQuery] string? search,
+        [FromQuery] bool? matched, [FromQuery] string? queue1, [FromQuery] string? queue2,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize,
+        CancellationToken cancellationToken = default)
     {
         var found = await reader.ListCourierEventsAsync(
             type,
             client,
-            account,
             search,
             matched,
             Math.Max(1, page),
@@ -175,24 +173,8 @@ public sealed partial class OperatorController(
             Queue() with { First = queue1, Rest = queue2 },
             cancellationToken);
 
-        foreach (var item in found.Items)
-            item.AccountName = couriers.Mailgun.AccountName(item.Account);
-
         return Ok(found);
     }
-
-    /// <summary>
-    /// The courier accounts the events came from, each with the name this deployment gives it
-    /// in <c>Clip:Couriers:Mailgun:Accounts</c>. A manager is told only the accounts behind the
-    /// events of their own clients' mail.
-    /// </summary>
-    [HttpGet("operator/events/accounts")]
-    [ProducesResponseType(typeof(IReadOnlyList<EventAccount>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> CourierEventAccounts(CancellationToken cancellationToken) =>
-        Ok((await reader.ListEventAccountsAsync(Within(), cancellationToken))
-            .Select(x => new EventAccount { Account = x, Name = couriers.Mailgun.AccountName(x) })
-            .OrderBy(x => x.Name ?? x.Account, StringComparer.OrdinalIgnoreCase)
-            .ToList());
 
     /// <summary>
     /// The parts of the queue names among the events, each with the name this deployment gives
@@ -259,8 +241,6 @@ public sealed partial class OperatorController(
 
         if (found is null)
             return Problem(title: "No such event", statusCode: StatusCodes.Status404NotFound);
-
-        found.AccountName = couriers.Mailgun.AccountName(found.Account);
 
         return Ok(found);
     }
@@ -626,7 +606,7 @@ public sealed partial class OperatorController(
             Active = choice.Active,
             Configured = choice.Configured,
             MailgunDomains = [.. couriers.Mailgun.Domains.Select(x => x.Domain.Trim()).Order()],
-            ReceivesEvents = couriers.Mailgun.SigningKeys().Count > 0,
+            ReceivesEvents = !string.IsNullOrWhiteSpace(couriers.Mailgun.WebhookSigningKey),
             AllowedRecipients = [.. couriers.AllowedRecipients],
             AlwaysDeliver = [.. await always.InForceAsync(ct: cancellationToken)],
             WorkerEnabled = worker.Enabled,
@@ -935,16 +915,6 @@ public sealed partial class OperatorController(
     private ObjectResult NoSuchDelivery() => Problem(
         title: "No such delivery",
         statusCode: StatusCodes.Status404NotFound);
-}
-
-/// <summary>A courier account events came from.</summary>
-public sealed class EventAccount
-{
-    /// <summary>The courier's identifier for the account.</summary>
-    public string Account { get; set; } = string.Empty;
-
-    /// <summary>What this deployment calls it. Null when it has given it no name.</summary>
-    public string? Name { get; set; }
 }
 
 /// <summary>One part of a queue's name, as a filter: what to call it and the values to offer.</summary>

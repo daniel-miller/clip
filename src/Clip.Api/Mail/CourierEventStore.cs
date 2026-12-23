@@ -41,13 +41,13 @@ public sealed class CourierEventStore : ICourierEventStore
             delivery_id, delivery_event_courier, delivery_event_type, delivery_event_severity,
             delivery_event_courier_message_id, delivery_event_recipient, delivery_event_reason,
             delivery_event_code, delivery_event_occurred_at, delivery_event_received_at,
-            delivery_event_token, delivery_event_payload, delivery_event_account,
-            delivery_event_domain, delivery_event_variables, delivery_event_credential)
+            delivery_event_token, delivery_event_payload, delivery_event_domain,
+            delivery_event_variables, delivery_event_credential)
         values (
             @deliveryId, @courier, @type, @severity, @bare,
             @recipient, @reason, @code, @occurredAt, @now,
-            @token, @payload::jsonb, @account,
-            @domain, @variables::jsonb, @credential)
+            @token, @payload::jsonb, @domain,
+            @variables::jsonb, @credential)
         on conflict (delivery_event_courier, delivery_event_token) do nothing;
         """;
 
@@ -124,7 +124,6 @@ public sealed class CourierEventStore : ICourierEventStore
                 now,
                 token = read.Token,
                 payload = read.Payload,
-                account = Cut(read.Account, 100),
                 domain = Cut(read.Domain, 253),
                 variables = read.Variables,
                 credential = Cut(read.Credential, 254)
