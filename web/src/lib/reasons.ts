@@ -45,3 +45,21 @@ export function reasonText({ code, detail }: DeliveryReason): ReasonText | null 
       return null;
   }
 }
+
+/** The word for a message shredded before reasons were kept. No code of the API's is spelled so. */
+export const NOT_RECORDED = "none";
+
+/** The reasons a message is shredded for, in few enough words for a badge and a filter. */
+export const SHREDDED_REASONS = [
+  { code: "shredder", label: "Shredder courier" },
+  { code: "not-allowed", label: "Not on allow-list" },
+  { code: "not-alone", label: "Tag needs one recipient" },
+  { code: "shredder-test", label: "Courier test" },
+  { code: NOT_RECORDED, label: "Not recorded" },
+];
+
+/** A code from a newer API than this page is shown as it came, so it can at least be asked about. */
+export function shreddedLabel(code: string | null): string {
+  const known = code ?? NOT_RECORDED;
+  return SHREDDED_REASONS.find((r) => r.code === known)?.label ?? known;
+}

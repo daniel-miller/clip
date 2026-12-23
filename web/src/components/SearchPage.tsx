@@ -162,15 +162,27 @@ export interface FilterChip {
 export function FilterChips({
   chips,
   onClearAll,
+  count,
+  order,
 }: {
   chips: FilterChip[];
   onClearAll: () => void;
+  /** How much the filters leave, for a page that says it here. The row then always shows. */
+  count?: string;
+  /** What order the rows are in, at the end of the row. */
+  order?: string;
 }) {
-  if (chips.length === 0) return null;
+  if (chips.length === 0 && !count) return null;
 
   return (
     <div className="border-border bg-muted/40 flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
-      <span className="lm-eyebrow">Filters</span>
+      {count ? (
+        <span role="status" className="text-foreground text-sm-minus font-medium tabular-nums">
+          {count}
+        </span>
+      ) : (
+        <span className="lm-eyebrow">Filters</span>
+      )}
       {chips.map((chip) => (
         <button
           key={chip.key}
@@ -183,13 +195,16 @@ export function FilterChips({
           <i className="fa-sharp fa-regular fa-xmark shrink-0 opacity-70" aria-hidden="true" />
         </button>
       ))}
-      <button
-        type="button"
-        onClick={onClearAll}
-        className="text-muted-foreground hover:text-foreground text-xs underline"
-      >
-        Clear all
-      </button>
+      {chips.length > 0 && (
+        <button
+          type="button"
+          onClick={onClearAll}
+          className="text-muted-foreground hover:text-foreground text-xs underline"
+        >
+          Clear all
+        </button>
+      )}
+      {order && <span className="text-muted-foreground text-sm-minus ml-auto">{order}</span>}
     </div>
   );
 }
@@ -199,10 +214,18 @@ export function FilterChips({
  * header's <colgroup> rather than the widest cell, which is what lets `truncate` cells clip;
  * `minWidth` is the point past which the scroller takes over instead of squeezing the columns.
  */
-export function GridScroller({ minWidth, children }: { minWidth: number; children: ReactNode }) {
+export function GridScroller({
+  minWidth,
+  className,
+  children,
+}: {
+  minWidth: number;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full table-fixed border-collapse" style={{ minWidth }}>
+      <table className={cn("w-full table-fixed border-collapse", className)} style={{ minWidth }}>
         {children}
       </table>
     </div>
@@ -216,6 +239,8 @@ export interface GridColumn {
   align?: "start" | "center" | "end";
   /** Any CSS length, applied to the column's <col>. Omit to share the remaining space. */
   width?: string;
+  /** For a column that is not always there. Give GridRow the columns too, so its cells follow. */
+  className?: string;
 }
 
 /**
@@ -227,7 +252,11 @@ export function GridHeader({ columns }: { columns: GridColumn[] }) {
     <>
       <colgroup>
         {columns.map((c) => (
-          <col key={c.key} style={c.width ? { width: c.width } : undefined} />
+          <col
+            key={c.key}
+            className={c.className}
+            style={c.width ? { width: c.width } : undefined}
+          />
         ))}
       </colgroup>
       <thead className="border-border bg-muted/40 text-muted-foreground border-b text-sm font-medium">
@@ -238,6 +267,7 @@ export function GridHeader({ columns }: { columns: GridColumn[] }) {
               scope="col"
               className={cn(
                 "h-10 px-4 font-medium",
+                column.className,
                 column.align === "end"
                   ? "text-right"
                   : column.align === "center"
@@ -262,7 +292,15 @@ export function GridBody({ children }: { children: ReactNode }) {
  * One row. Each top-level child becomes one <td>, so a page writes its cells positionally. A cell
  * that has nothing to show renders an empty element rather than nothing, or the column drops.
  */
-export function GridRow({ className, children }: { className?: string; children: ReactNode }) {
+export function GridRow({
+  className,
+  columns,
+  children,
+}: {
+  className?: string;
+  columns?: GridColumn[];
+  children: ReactNode;
+}) {
   const cells = Children.toArray(children);
 
   return (
@@ -273,7 +311,10 @@ export function GridRow({ className, children }: { className?: string; children:
       )}
     >
       {cells.map((cell, index) => (
-        <td key={index} className="px-4 py-3 align-middle text-sm">
+        <td
+          key={index}
+          className={cn("px-4 py-3 align-middle text-sm", columns?.[index]?.className)}
+        >
           {cell}
         </td>
       ))}

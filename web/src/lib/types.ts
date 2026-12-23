@@ -310,6 +310,10 @@ export interface ShreddedMessage {
   writtenAt: string;
   bytes: number;
   deliveryId: string | null;
+  /** Null for a courier test, and where Clip no longer has the delivery. */
+  dispatchId: string | null;
+  /** The handle of the app whose mail it is. Null as the dispatch is. */
+  client: string | null;
   domain: string | null;
   from: string | null;
   to: string | null;

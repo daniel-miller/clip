@@ -10,6 +10,7 @@ import {
   type GridColumn,
 } from "@/components/SearchPage";
 import { StatCell } from "@/components/StatCell";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { StatusCounts } from "@/components/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,24 +60,12 @@ function share(part: number, whole: number): string {
  */
 function WindowSelector({ value, onChange }: { value: number; onChange: (days: number) => void }) {
   return (
-    <div role="group" aria-label="Period" className="bg-muted inline-flex rounded-lg p-[3px]">
-      {windows.map((w) => (
-        <button
-          key={w.days}
-          type="button"
-          aria-pressed={value === w.days}
-          onClick={() => onChange(w.days)}
-          className={cn(
-            "focus-visible:ring-primary rounded-md px-3 py-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
-            value === w.days
-              ? "bg-card text-foreground-strong shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {w.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Period"
+      segments={windows.map((w) => ({ value: w.days, label: w.label }))}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 
