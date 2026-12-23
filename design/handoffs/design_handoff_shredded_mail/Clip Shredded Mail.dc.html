@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip shredded mail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Geist+Mono:wght@400..600&display=swap"></link>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"></link>
+<style>
+  body { margin: 0; background: #ffffff; color: oklch(0.32 0.03 258);
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px; line-height: 22.4px; font-feature-settings: "cv11"; }
+  a { color: oklch(0.47 0.22 273); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, input, select { font-family: inherit; }
+  :focus-visible { outline: 2px solid oklch(0.47 0.22 273); outline-offset: 2px; }
+  .mono { font-family: 'Geist Mono', ui-monospace, monospace; }
+  .num { font-variant-numeric: tabular-nums; }
+  .t-row:hover { background: oklch(0.985 0.003 255); }
+  .sel { height: 36px; border: 1px solid oklch(0.87 0.01 255); border-radius: 8px; padding: 0 34px 0 12px; font-size: 14px; color: oklch(0.32 0.03 258); background: #ffffff; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .th { text-align: left; padding: 10px 12px; font-size: 13px; font-weight: 500; color: oklch(0.55 0.03 258); white-space: nowrap; }
+  .td { padding: 10px 12px; vertical-align: top; }
+</style>
+</helmet>
+
+<div style="max-width: 1440px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px;">
+
+  <!-- Header -->
+  <div data-screen-label="Header">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; color: oklch(0.21 0.04 265);">Shredded mail</h1>
+      <i class="fa-solid fa-lock" aria-hidden="true" style="font-size: 13px; color: oklch(0.55 0.03 258);"></i>
+    </div>
+    <div style="font-size: 15px; color: oklch(0.55 0.03 258); margin-top: 4px;">Mail accepted and never sent. The newest 500 messages are kept.</div>
+  </div>
+
+  <section data-screen-label="Shredded list" aria-label="Shredded mail" style="border: 1px solid oklch(0.92 0.008 255); border-radius: 12px; overflow: hidden;">
+
+    <!-- Toolbar -->
+    <div style="padding: 12px 16px; border-bottom: 1px solid oklch(0.92 0.008 255); display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <label style="position: relative; flex: 1 1 260px; max-width: 360px; display: block;">
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Search shredded mail</span>
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true" style="position: absolute; left: 12px; top: 11px; font-size: 13px; color: oklch(0.55 0.03 258);"></i>
+        <input type="search" value="{{ q }}" onChange="{{ setQ }}" placeholder="Search subject or recipient" style="width: 100%; box-sizing: border-box; height: 36px; border: 1px solid oklch(0.87 0.01 255); border-radius: 8px; padding: 0 12px 0 34px; font-size: 14px; color: oklch(0.32 0.03 258); background: #ffffff;">
+      </label>
+      <span style="position: relative; display: inline-flex;">
+        <select class="sel" aria-label="Reason" value="{{ reason }}" onChange="{{ setReason }}">
+          <option value="">Reason: any</option>
+          <option value="shredder">Shredder courier</option>
+          <option value="not-allowed">Not on allow-list</option>
+          <option value="not-alone">Tag needs one recipient</option>
+          <option value="shredder-test">Courier test</option>
+          <option value="none">Not recorded</option>
+        </select>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 11px; opacity: 0.6; pointer-events: none;"></i>
+      </span>
+      <span style="position: relative; display: inline-flex;">
+        <select class="sel" aria-label="Client" value="{{ client }}" onChange="{{ setClient }}">
+          <option value="">Client: any</option>
+          <option value="lms">lms</option>
+          <option value="training">training</option>
+          <option value="notices">notices</option>
+        </select>
+        <i class="fa-solid fa-chevron-down" aria-hidden="true" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 11px; opacity: 0.6; pointer-events: none;"></i>
+      </span>
+      <div role="group" aria-label="Period" style="display: inline-flex; background: oklch(0.97 0.005 255); border-radius: 8px; padding: 3px; gap: 2px;">
+        <sc-for list="{{ periods }}" as="p" hint-placeholder-count="4">
+          <button type="button" onClick="{{ p.pick }}" aria-pressed="{{ p.on }}" style="height: 30px; border: none; border-radius: 6px; padding: 0 10px; font-size: 13px; font-weight: 500; cursor: pointer; background: {{ p.bg }}; color: {{ p.fg }}; box-shadow: {{ p.shadow }};">{{ p.label }}</button>
+        </sc-for>
+      </div>
+      <div style="flex: 1;"></div>
+      <div role="group" aria-label="Show" style="display: inline-flex; background: oklch(0.97 0.005 255); border-radius: 8px; padding: 3px; gap: 2px;">
+        <sc-for list="{{ views }}" as="v" hint-placeholder-count="2">
+          <button type="button" onClick="{{ v.pick }}" aria-pressed="{{ v.on }}" style="height: 30px; border: none; border-radius: 6px; padding: 0 10px; font-size: 13px; font-weight: 500; cursor: pointer; background: {{ v.bg }}; color: {{ v.fg }}; box-shadow: {{ v.shadow }};">{{ v.label }}</button>
+        </sc-for>
+      </div>
+    </div>
+
+    <!-- Chips + count -->
+    <div style="padding: 8px 16px; border-bottom: 1px solid oklch(0.92 0.008 255); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: oklch(0.55 0.03 258);">
+      <span class="num" style="font-weight: 500; color: oklch(0.32 0.03 258);">{{ countLine }}</span>
+      <sc-for list="{{ chips }}" as="c" hint-placeholder-count="0">
+        <button type="button" onClick="{{ c.clear }}" aria-label="{{ c.aria }}" style="display: inline-flex; align-items: center; gap: 6px; height: 24px; border: 1px solid oklch(0.92 0.008 255); background: oklch(0.97 0.005 255); border-radius: 6px; padding: 0 8px; font-size: 12px; color: oklch(0.32 0.03 258); cursor: pointer;">{{ c.label }}<i class="fa-solid fa-xmark" aria-hidden="true" style="font-size: 10px; opacity: 0.6;"></i></button>
+      </sc-for>
+      <sc-if value="{{ hasChips }}" hint-placeholder-val="{{ false }}">
+        <button type="button" onClick="{{ clearAll }}" style="border: none; background: transparent; padding: 0; font-size: 12px; color: oklch(0.47 0.22 273); cursor: pointer;">Clear all</button>
+      </sc-if>
+      <span style="flex: 1;"></span>
+      <span>Newest first</span>
+    </div>
+
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; min-width: 1000px; border-collapse: collapse; font-size: 14px; line-height: 20px;">
+        <thead>
+          <tr style="border-bottom: 1px solid oklch(0.92 0.008 255);">
+            <th class="th" scope="col" style="padding-left: 16px;">Subject</th>
+            <th class="th" scope="col" style="width: 24%;">To</th>
+            <th class="th" scope="col" style="width: 11%;">Client</th>
+            <th class="th" scope="col" style="width: 15%;">Reason</th>
+            <th class="th" scope="col" style="width: 165px; padding-right: 16px;">Shredded</th>
+          </tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{ rows }}" as="r" hint-placeholder-count="10">
+            <tr class="t-row" style="border-bottom: 1px solid oklch(0.92 0.008 255); background: {{ r.bg }};">
+              <td class="td" style="padding-left: {{ r.indent }}; max-width: 0;">
+                <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                  <sc-if value="{{ r.isGroup }}" hint-placeholder-val="{{ false }}">
+                    <button type="button" onClick="{{ r.toggle }}" aria-expanded="{{ r.open }}" aria-label="{{ r.toggleLabel }}" style="flex: 0 0 auto; width: 20px; height: 20px; border: none; background: transparent; border-radius: 4px; color: oklch(0.55 0.03 258); cursor: pointer; padding: 0;" style-hover="background: oklch(0.97 0.005 255);"><i class="{{ r.chev }}" aria-hidden="true" style="font-size: 10px;"></i></button>
+                  </sc-if>
+                  <a href="#" title="{{ r.subject }}" style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">{{ r.subject }}</a>
+                  <sc-if value="{{ r.isGroup }}" hint-placeholder-val="{{ false }}">
+                    <span class="num" style="flex: 0 0 auto; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 1px 6px; background: oklch(0.97 0.005 255); color: oklch(0.55 0.03 258);">{{ r.n }} messages</span>
+                  </sc-if>
+                </div>
+                <sc-if value="{{ r.hasTag }}" hint-placeholder-val="{{ false }}">
+                  <div class="mono" style="font-size: 12px; line-height: 16px; color: oklch(0.55 0.03 258); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ r.tag }}</div>
+                </sc-if>
+              </td>
+              <td class="td" style="max-width: 0;">
+                <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                  <span title="{{ r.toAll }}" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">{{ r.to }}</span>
+                  <sc-if value="{{ r.hasMore }}" hint-placeholder-val="{{ false }}">
+                    <span class="num" title="{{ r.toAll }}" style="flex: 0 0 auto; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 1px 6px; border: 1px solid oklch(0.92 0.008 255); color: oklch(0.55 0.03 258);">+{{ r.more }}</span>
+                  </sc-if>
+                </div>
+              </td>
+              <td class="td"><a href="#" class="mono" style="font-size: 13px;">{{ r.client }}</a></td>
+              <td class="td"><span title="{{ r.reasonFull }}" style="display: inline-block; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; padding: 2px 8px; background: {{ r.rBg }}; color: {{ r.rFg }}; border: {{ r.rBorder }};">{{ r.reasonLabel }}</span></td>
+              <td class="td" style="padding-right: 16px; white-space: nowrap;"><span class="mono" style="font-size: 13px;">{{ r.when }}</span><span style="font-size: 12px; color: oklch(0.55 0.03 258); margin-left: 4px;">ABT</span></td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 40px 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px;">
+          <i class="fa-solid fa-inbox" aria-hidden="true" style="font-size: 18px; color: oklch(0.55 0.03 258); opacity: 0.7;"></i>
+          <div style="font-weight: 500; color: oklch(0.21 0.04 265);">No shredded message matches these filters</div>
+          <button type="button" onClick="{{ clearAll }}" style="margin-top: 4px; height: 32px; border: 1px solid oklch(0.87 0.01 255); background: #ffffff; border-radius: 8px; padding: 0 12px; font-size: 14px; font-weight: 500; cursor: pointer;">Clear filters</button>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="padding: 10px 16px; border-top: 1px solid oklch(0.92 0.008 255); background: oklch(0.985 0.003 255); font-size: 13px; color: oklch(0.55 0.03 258);">Select a subject to read the message in a side panel.</div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 960}}'>
+class Component extends DCLogic {
+  state = { q: "", reason: "", client: "", period: "all", view: "dispatches", open: {} };
+  renderVals() {
+    const S = this.state;
+    const ink = "oklch(0.21 0.04 265)", muted = "oklch(0.55 0.03 258)";
+    const seg = on => ({ bg: on ? "#ffffff" : "transparent", fg: on ? ink : muted,
+      shadow: on ? "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)" : "none" });
+    const R = {
+      "shredder": ["Shredder courier", "This environment was set to shred all mail", "oklch(0.97 0.005 255)", muted, "none"],
+      "not-allowed": ["Not on allow-list", "Recipient is not on the allowed list", "#ffffff", "oklch(0.32 0.03 258)", "1px solid oklch(0.87 0.01 255)"],
+      "not-alone": ["Tag needs one recipient", "Mail with this tag is always delivered only when it has one recipient", "oklch(0.79 0.16 78 / 0.18)", "oklch(0.5 0.12 60)", "none"],
+      "shredder-test": ["Courier test", "A courier test of the shredder, which sends nothing", "oklch(0.47 0.22 273 / 0.1)", "oklch(0.47 0.22 273)", "none"],
+      "none": ["Not recorded", "Shredded before Clip recorded a reason", "transparent", muted, "1px dashed oklch(0.87 0.01 255)"]
+    };
+    // [dispatch, subject, tag, client, reason, when (2026-12-..), recipients[]]
+    const raw = [
+      ["d1", "[Development] Password Reset Requested", "Notification: PasswordResetRequested", "lms", "shredder", "23 10:03", ["daniel@example.com"]],
+      ["d2", "[Development] Password Reset Requested", "Notification: PasswordResetRequested", "lms", "shredder", "23 10:02", ["daniel@example.com"]],
+      ["d3", "[Development] Password Reset Requested", "Notification: PasswordResetRequested", "lms", "shredder", "23 09:56", ["daniel@example.com"]],
+      ["d4", "Courier check", null, "notices", "shredder-test", "21 08:12", ["clip-check@example.com"]],
+      ["d5", "Test - Dan has set you up for training: H2S Alive", "Enrolment: Assigned", "training", "not-allowed", "11 10:36", ["clip-check@example.com"]],
+      ["d6", "Time-Sensitive Resources: Expiration notices for December", "Notice: ExpiringResources", "notices", "none", "09 16:18",
+        ["reader1@petro.example", "reader2@petro.example", "reader3@petro.example", "reader4@petro.example", "reader5@oil.example", "reader6@energy.example", "reader7@energy.example", "reader8@petro.example", "reader9@example.com"]],
+      ["d7", "Your certificate is ready: First Aid", "Notification: CertificateIssued", "lms", "not-alone", "08 14:51", ["reader10@example.com", "hr@example.com"]],
+      ["d8", "Weekly compliance summary", "Report: Weekly", "notices", "not-allowed", "07 07:00", ["ops-leads@energy.example", "safety@energy.example", "reader11@energy.example"]]
+    ];
+    const dayOf = w => Number(w.slice(0, 2));
+    const inPeriod = w => S.period === "all" ? true : S.period === "today" ? dayOf(w) === 23 : S.period === "7d" ? dayOf(w) >= 17 : dayOf(w) >= 24 - 30;
+    const needle = S.q.trim().toLowerCase();
+    const groups = raw.map(([id, subject, tag, client, reason, when, to]) => ({ id, subject, tag, client, reason, when: "2026-12-" + when, to }))
+      .filter(g => (!S.reason || g.reason === S.reason) && (!S.client || g.client === S.client) && inPeriod(g.when.slice(8))
+        && (!needle || g.subject.toLowerCase().includes(needle) || g.to.some(t => t.includes(needle))));
+
+    const badge = code => { const x = R[code]; return { reasonLabel: x[0], reasonFull: x[1], rBg: x[2], rFg: x[3], rBorder: x[4] }; };
+    const flat = S.view === "messages" || !!needle; // a recipient search shows each matching message
+    const rows = [];
+    let msgCount = 0;
+    for (const g of groups) {
+      const recips = needle ? g.to.filter(t => t.includes(needle) || g.subject.toLowerCase().includes(needle)) : g.to;
+      msgCount += recips.length;
+      const common = { subject: g.subject, tag: g.tag || "", hasTag: !!g.tag, client: g.client, when: g.when, ...badge(g.reason) };
+      if (flat || g.to.length === 1) {
+        for (const t of recips) rows.push({ ...common, isGroup: false, indent: "16px", bg: "transparent", to: t, toAll: t, hasMore: false, more: 0 });
+      } else {
+        const open = !!S.open[g.id];
+        rows.push({ ...common, isGroup: true, n: g.to.length, open, chev: open ? "fa-solid fa-chevron-down" : "fa-solid fa-chevron-right",
+          toggleLabel: (open ? "Hide" : "Show") + " the " + g.to.length + " messages",
+          toggle: () => this.setState(s => ({ open: { ...s.open, [g.id]: !s.open[g.id] } })),
+          indent: "16px", bg: "transparent", to: g.to[0], toAll: g.to.join(", "), hasMore: true, more: g.to.length - 1 });
+        if (open) for (const t of g.to)
+          rows.push({ ...common, isGroup: false, hasTag: false, indent: "44px", bg: "oklch(0.985 0.003 255)", to: t, toAll: t, hasMore: false, more: 0 });
+      }
+    }
+
+    const chips = [];
+    if (S.q) chips.push({ label: "Search: " + S.q, aria: "Clear search", clear: () => this.setState({ q: "" }) });
+    if (S.reason) chips.push({ label: "Reason: " + R[S.reason][0], aria: "Clear reason", clear: () => this.setState({ reason: "" }) });
+    if (S.client) chips.push({ label: "Client: " + S.client, aria: "Clear client", clear: () => this.setState({ client: "" }) });
+    if (S.period !== "all") chips.push({ label: "Period: " + { today: "Today", "7d": "7 days", "30d": "30 days" }[S.period], aria: "Clear period", clear: () => this.setState({ period: "all" }) });
+
+    const total = 198;
+    const dispatches = groups.length;
+    const filtered = chips.length > 0;
+    const countLine = flat
+      ? (filtered ? msgCount + " of " + total + " messages" : total + " messages")
+      : (filtered ? dispatches + " dispatches, " + msgCount + " messages of " + total : "41 dispatches, " + total + " messages");
+
+    return {
+      q: S.q, reason: S.reason, client: S.client, rows, chips, hasChips: filtered, countLine, empty: rows.length === 0,
+      periods: [["today", "Today"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]].map(([id, label]) => ({ label, on: S.period === id, ...seg(S.period === id), pick: () => this.setState({ period: id }) })),
+      views: [["dispatches", "By dispatch"], ["messages", "Each message"]].map(([id, label]) => { const on = (flat ? "messages" : "dispatches") === id; return { label, on, ...seg(on), pick: () => this.setState({ view: id }) }; }),
+      setQ: ev => this.setState({ q: ev.target.value }),
+      setReason: ev => this.setState({ reason: ev.target.value }),
+      setClient: ev => this.setState({ client: ev.target.value }),
+      clearAll: () => this.setState({ q: "", reason: "", client: "", period: "all" })
+    };
+  }
+}
+</script>
+</body>
+</html>
