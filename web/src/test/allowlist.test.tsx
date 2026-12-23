@@ -78,21 +78,92 @@ function show(ui: React.ReactNode) {
 }
 
 describe("CouriersPage", () => {
-  it("names each client's tag that goes past the allow-list", async () => {
-    serve(couriers);
+  const added = {
+    client: "learning",
+    tag: "enrolment",
+    isConfigured: false,
+    isRemoved: false,
+    changedBy: "operator/ben@example.org",
+    changedAt: "2026-12-21T14:32:00Z",
+  };
+
+  it("leads with who mail reaches while there is an allow-list", async () => {
+    serve({ ...couriers, allowedRecipients: ["a@example.org", "b@example.org", "@example.net"] });
     show(<CouriersPage />);
 
-    expect(await screen.findByText("Always delivered")).toBeInTheDocument();
-    expect(screen.getByText("mailer")).toHaveClass("font-mono");
-    expect(screen.getByText("password-reset")).toHaveClass("font-mono");
+    expect(
+      await screen.findByText("Mail reaches only a@example.org, b@example.org and @example.net"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Everything else is shredded, except 1 always-delivered tag."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See shredded mail" })).toHaveAttribute(
+      "href",
+      "/shredded",
+    );
   });
 
-  it("leaves the rules out when there is no list for them to get past", async () => {
-    serve({ ...couriers, allowedRecipients: [] });
+  it("counts a long allow-list, and claims no exception when there are no tags", async () => {
+    serve({
+      ...couriers,
+      allowedRecipients: ["@a.org", "@b.org", "@c.org", "@d.org"],
+      alwaysDeliver: [{ ...added, isRemoved: true }],
+    });
     show(<CouriersPage />);
 
-    expect(await screen.findByText("everyone")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Mail reaches only 4 addresses and domains"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Everything else is shredded.")).toBeInTheDocument();
+    expect(screen.getByText("No tags are always delivered.")).toBeInTheDocument();
+    expect(screen.queryByText("enrolment")).not.toBeInTheDocument();
+  });
+
+  it("lists each client's tag that goes past the allow-list, and who added it", async () => {
+    serve({ ...couriers, alwaysDeliver: [...couriers.alwaysDeliver, added] });
+    show(<CouriersPage />);
+
+    expect(await screen.findByRole("table", { name: "Always delivered" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/clients/mailer");
+    expect(screen.getByText("password-reset")).toHaveClass("font-mono");
+    expect(screen.getByText("Added on the client's page by ben@example.org")).toBeInTheDocument();
+  });
+
+  it("says mail reaches everyone, and leaves the rules out, when there is no list", async () => {
+    serve({ ...couriers, environment: "live", allowedRecipients: [] });
+    show(<CouriersPage />);
+
+    expect(await screen.findByText("Mail reaches everyone it is addressed to")).toBeInTheDocument();
+    expect(screen.getByText("live")).toHaveClass("bg-env-live");
     expect(screen.queryByText("Always delivered")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "See shredded mail" })).not.toBeInTheDocument();
+  });
+
+  it("says nobody is reached while the shredder stands in for configuration's courier", async () => {
+    serve({ ...couriers, active: "shredder" });
+    show(<CouriersPage />);
+
+    expect(await screen.findByText("Mail reaches nobody")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Courier: Shredder" })).toBeInTheDocument();
+    expect(screen.getByText(/Chosen on the Settings page in place of/)).toBeInTheDocument();
+    expect(screen.getByText(/Not in force while Shredder is the courier/)).toBeInTheDocument();
+    expect(screen.queryByText("Sending domains")).not.toBeInTheDocument();
+  });
+
+  it("does not promise delivery to everyone when the shredder runs without a list", async () => {
+    serve({ ...couriers, active: "shredder", allowedRecipients: [] });
+    show(<CouriersPage />);
+
+    expect(await screen.findByText("No list is set.")).toBeInTheDocument();
+    expect(screen.queryByText(/reaches everyone/)).not.toBeInTheDocument();
+  });
+
+  it("says when delivery events are refused, and links to them when they are not", async () => {
+    serve({ ...couriers, receivesEvents: false });
+    show(<CouriersPage />);
+
+    expect(await screen.findByText("Refused, no signing key")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "See delivery events" })).not.toBeInTheDocument();
   });
 });
 
