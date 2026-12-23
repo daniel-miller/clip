@@ -114,13 +114,10 @@ describe("DashboardPage", () => {
       "href",
       "/dispatches?state=open",
     );
-    expect(await screen.findByRole("link", { name: "1 client" })).toHaveAttribute(
-      "href",
-      "/clients",
-    );
+    expect(await screen.findByRole("link", { name: "1 app" })).toHaveAttribute("href", "/apps");
     expect(screen.getByRole("link", { name: "Acme live" })).toHaveAttribute(
       "href",
-      "/dispatches?client=acme-live",
+      "/dispatches?app=acme-live",
     );
     expect(await screen.findByRole("link", { name: "mailgun" })).toHaveAttribute(
       "href",
@@ -203,6 +200,6 @@ describe("DashboardPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Pick a longer period to see earlier mail.")).toBeInTheDocument();
     expect(screen.queryByText("Dispatches")).toBeNull();
-    expect(screen.queryByText("By client")).toBeNull();
+    expect(screen.queryByText("By app")).toBeNull();
   });
 });

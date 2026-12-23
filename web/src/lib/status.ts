@@ -8,7 +8,7 @@ export const stateText: Record<DispatchState, { label: string; tone: Tone; meani
   open: {
     label: "Open",
     tone: "outline",
-    meaning: "Still being filled by its client. Nothing is sent until it is sealed.",
+    meaning: "Still being filled by its app. Nothing is sent until it is sealed.",
   },
   ready: {
     label: "Ready",

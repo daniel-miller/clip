@@ -156,9 +156,9 @@ describe("ClientPage", () => {
 
   it("says a handle no client has is not found", async () => {
     serve({ "/api/operator/clients": () => json([client]) });
-    show("/clients/nobody", "/clients/:handle", <ClientPage />);
+    show("/apps/nobody", "/apps/:handle", <ClientPage />);
 
-    expect(await screen.findByRole("heading", { name: "Client not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "App not found" })).toBeInTheDocument();
     expect(screen.getByText("nobody")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

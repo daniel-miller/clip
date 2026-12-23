@@ -232,7 +232,7 @@ function RulesTable({ rules }: { rules: AlwaysDeliverTag[] }) {
       <TableHeader>
         <TableRow>
           <TableHead scope="col" className="text-sm-minus w-[30%]">
-            Client
+            App
           </TableHead>
           <TableHead scope="col" className="text-sm-minus">
             Tag
@@ -244,7 +244,7 @@ function RulesTable({ rules }: { rules: AlwaysDeliverTag[] }) {
           <TableRow key={`${rule.client} ${rule.tag}`}>
             <TableCell className="align-top [overflow-wrap:anywhere]">
               <Link
-                to={`/clients/${encodeURIComponent(rule.client)}`}
+                to={`/apps/${encodeURIComponent(rule.client)}`}
                 className="text-link font-mono hover:underline"
               >
                 {rule.client}
@@ -254,7 +254,7 @@ function RulesTable({ rules }: { rules: AlwaysDeliverTag[] }) {
               <span className="font-mono [overflow-wrap:anywhere]">{rule.tag}</span>
               {!rule.isConfigured && (
                 <Sub>
-                  Added on the client&apos;s page
+                  Added on the app&apos;s page
                   {rule.changedBy && ` by ${who(rule.changedBy)}`}
                 </Sub>
               )}
@@ -282,7 +282,7 @@ function AllowedCard({ couriers: c }: { couriers: Couriers }) {
         <>
           <p className="text-muted-foreground mt-2 text-sm">
             Mail is delivered only to these addresses and domains. Mail to anyone else is shredded,
-            except a dispatch of one message whose client and tag are listed below.
+            except a dispatch of one message whose app and tag are listed below.
           </p>
           <h3
             id="delivered-to"
@@ -308,7 +308,7 @@ function AllowedCard({ couriers: c }: { couriers: Couriers }) {
           </h3>
           <RulesTable rules={c.alwaysDeliver} />
           <p className="text-muted-foreground mt-2.5 text-xs">
-            Change a client&apos;s tags on its page.
+            Change an app&apos;s tags on its page.
           </p>
         </>
       ) : (
@@ -372,7 +372,7 @@ export function CouriersPage() {
       </div>
 
       <p className="text-muted-foreground text-xs">
-        The active courier can be changed on the Settings page, and a client&apos;s always-delivered
+        The active courier can be changed on the Settings page, and an app&apos;s always-delivered
         tags on its page. Everything else here comes from configuration, and changing it means
         editing the configuration and restarting.
       </p>

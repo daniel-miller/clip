@@ -30,10 +30,10 @@ const windows = [
 ] as const;
 
 const COLUMNS: GridColumn[] = [
-  { key: "client", label: "Client" },
+  { key: "client", label: "App" },
   { key: "dispatches", label: "Dispatches", align: "end", width: "120px" },
   { key: "messages", label: "Messages", align: "end", width: "120px" },
-  { key: "outcomes", label: "What became of them", width: "300px" },
+  { key: "outcomes", label: "Delivery status", width: "300px" },
   { key: "last", label: "Last submitted", width: "200px" },
 ];
 
@@ -319,7 +319,7 @@ function Pipeline({ dashboard }: { dashboard: Dashboard }) {
 function ClientsTable({ dashboard }: { dashboard: Dashboard }) {
   return (
     <div className="border-border border-t">
-      <h3 className="text-foreground-strong px-4 pt-4 pb-2 font-semibold">By client</h3>
+      <h3 className="text-foreground-strong px-4 pt-4 pb-2 font-semibold">By app</h3>
       <GridScroller minWidth={840}>
         <GridHeader columns={COLUMNS} />
         <GridBody>
@@ -327,7 +327,7 @@ function ClientsTable({ dashboard }: { dashboard: Dashboard }) {
             <GridRow key={client.handle}>
               <div className="min-w-0">
                 <Link
-                  to={`/dispatches?client=${encodeURIComponent(client.handle)}`}
+                  to={`/dispatches?app=${encodeURIComponent(client.handle)}`}
                   className="text-link block truncate font-medium hover:underline"
                 >
                   {client.name}
@@ -411,19 +411,19 @@ export function DashboardPage() {
         subtitle={
           clients.data ? (
             <>
-              Mail handed to Clip by{" "}
-              <Link to="/clients" className="text-link hover:underline">
-                {plural(clients.data.length, "client", "clients")}
-              </Link>
-              , and what became of it
+              Mail from{" "}
+              <Link to="/apps" className="text-link hover:underline">
+                {plural(clients.data.length, "app", "apps")}
+              </Link>{" "}
+              and its delivery status
             </>
           ) : (
-            "Mail handed to Clip, and what became of it"
+            "Mail and its delivery status"
           )
         }
         restricted={[
-          "An operator sees every client's mail.",
-          "Clip delivers what its clients hand over. A client's own records, such as a dispatch waiting for approval, stay with that client.",
+          "An operator sees every app's mail.",
+          "Clip delivers what apps hand over. An app's own records, such as a dispatch waiting for approval, stay with that app.",
         ]}
       />
 

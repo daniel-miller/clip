@@ -116,8 +116,8 @@ export function ActiveCourierChoice({ environment }: { environment: string }) {
         >
           <p>
             From the worker&apos;s next pass, every message the {environment} environment is given
-            is accepted and shredded, and none reaches anyone. A client that asks Clip before
-            sending is told its mail reaches nobody.
+            is accepted and shredded, and none reaches anyone. An app that asks Clip before sending
+            is told its mail reaches nobody.
           </p>
           <p>Shredded mail is not sent again when you switch back.</p>
         </ConfirmDialog>

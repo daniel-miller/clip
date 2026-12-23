@@ -317,8 +317,7 @@ export function DispatchPage() {
             title="Dispatch not found"
             back={<BackLink to="/dispatches">Dispatches</BackLink>}
           >
-            No dispatch has the id <span className="font-mono">{dispatchId}</span>, or it belongs to
-            a client you don't manage.
+            No dispatch has the id <span className="font-mono">{dispatchId}</span>.
           </RecordNotFound>
         ) : (
           <PageFailed
@@ -401,7 +400,7 @@ export function DispatchPage() {
       <SystemIdentifiers
         ids={[
           { label: "Dispatch", value: d.dispatchId },
-          { label: "Client", value: d.clientHandle },
+          { label: "App", value: d.clientHandle },
         ]}
       />
     </PageContainer>

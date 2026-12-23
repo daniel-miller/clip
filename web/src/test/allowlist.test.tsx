@@ -124,9 +124,9 @@ describe("CouriersPage", () => {
     show(<CouriersPage />);
 
     expect(await screen.findByRole("table", { name: "Always delivered" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/clients/mailer");
+    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/apps/mailer");
     expect(screen.getByText("password-reset")).toHaveClass("font-mono");
-    expect(screen.getByText("Added on the client's page by ben@example.org")).toBeInTheDocument();
+    expect(screen.getByText("Added on the app's page by ben@example.org")).toBeInTheDocument();
   });
 
   it("says mail reaches everyone, and leaves the rules out, when there is no list", async () => {
@@ -183,7 +183,7 @@ describe("AllowListPanel", () => {
 
     expect(await screen.findByText(/only the mail below is delivered/)).toBeInTheDocument();
     expect(screen.getByText("tester@example.org")).toHaveClass("font-mono");
-    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/clients/mailer");
+    expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/apps/mailer");
     expect(screen.getByText(/added by ben@example.org on 2026-12-21/)).toBeInTheDocument();
     expect(screen.getByText("A message to anyone else")).toBeInTheDocument();
     expect(screen.getByText(/A dispatch of more than one message/)).toBeInTheDocument();

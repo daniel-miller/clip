@@ -52,8 +52,8 @@ const pages = [
     end: false,
   },
   {
-    to: "/clients",
-    label: "Clients",
+    to: "/apps",
+    label: "Apps",
     icon: "fa-sharp fa-regular fa-key",
     end: false,
   },

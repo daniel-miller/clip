@@ -126,7 +126,7 @@ export function EventPage() {
                 <Absent>none</Absent>
               ),
             },
-            { label: "Client", value: e.clientName ?? <Absent>none</Absent> },
+            { label: "App", value: e.clientName ?? <Absent>none</Absent> },
           ]}
           note={
             e.deliveryId

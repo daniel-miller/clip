@@ -19,7 +19,7 @@ import { count } from "@/lib/status";
 import type { Client } from "@/lib/types";
 
 const COLUMNS: GridColumn[] = [
-  { key: "client", label: "Client" },
+  { key: "client", label: "App" },
   { key: "domains", label: "Sending domains", width: "28%" },
   { key: "keys", label: "Active keys", align: "end", width: "130px" },
   { key: "lastUsed", label: "Key last used", width: "170px" },
@@ -38,15 +38,15 @@ export function ClientsPage() {
   return (
     <SearchContainer>
       <PageHeader
-        title="Clients"
+        title="Apps"
         subtitle={
           <span className="block min-h-[18px]">
             {clients.data &&
-              `${total.toLocaleString()} ${total === 1 ? "application sends" : "applications send"} through Clip`}
+              `${total.toLocaleString()} ${total === 1 ? "app sends" : "apps send"} through Clip`}
           </span>
         }
         restricted={[
-          "An operator sees every client, and opens each to edit it and to issue and revoke its keys.",
+          "An operator sees every app, and opens each to edit it and to issue and revoke its keys.",
         ]}
       />
 
@@ -60,7 +60,7 @@ export function ClientsPage() {
             <PageError error={clients.error} onRetry={() => void clients.refetch()} />
           </div>
         ) : total === 0 ? (
-          <SearchEmpty message="No client has been added yet" />
+          <SearchEmpty message="No app has been added yet" />
         ) : (
           <GridScroller minWidth={900}>
             <GridHeader columns={COLUMNS} />
@@ -70,7 +70,7 @@ export function ClientsPage() {
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
                       <Link
-                        to={`/clients/${encodeURIComponent(client.handle)}`}
+                        to={`/apps/${encodeURIComponent(client.handle)}`}
                         className="text-link truncate font-medium hover:underline"
                       >
                         {client.name}
@@ -100,7 +100,7 @@ export function ClientsPage() {
                   </span>
                   <div className="text-right font-mono">
                     <Link
-                      to={`/dispatches?client=${encodeURIComponent(client.handle)}`}
+                      to={`/dispatches?app=${encodeURIComponent(client.handle)}`}
                       className="text-link hover:underline"
                     >
                       {count(client.dispatches)}
@@ -114,8 +114,8 @@ export function ClientsPage() {
       </SearchCard>
 
       <p className="text-muted-foreground text-sm">
-        Keys are issued and revoked on each client&apos;s page, where its name, handle and sending
-        domains are edited too. A new client is added from the command line on the server.
+        Keys are issued and revoked on each app&apos;s page, where its name, handle and sending
+        domains are edited too. A new app is added from the command line on the server.
       </p>
     </SearchContainer>
   );

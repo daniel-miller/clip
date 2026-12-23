@@ -29,7 +29,7 @@ import { dispatchStates, type Client, type DispatchPage, type DispatchState } fr
 
 const COLUMNS: GridColumn[] = [
   { key: "dispatch", label: "Dispatch" },
-  { key: "client", label: "Client", width: "180px" },
+  { key: "client", label: "App", width: "180px" },
   { key: "state", label: "State", width: "130px" },
   { key: "sendAt", label: "Send time", width: "170px" },
   { key: "recipients", label: "Recipients", align: "end", width: "130px" },
@@ -39,7 +39,7 @@ const COLUMNS: GridColumn[] = [
 export function DispatchesPage() {
   const [params, setParams] = useSearchParams();
   const state = params.get("state") ?? "";
-  const client = params.get("client") ?? "";
+  const client = params.get("app") ?? params.get("client") ?? "";
   const search = params.get("search") ?? "";
   const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
 
@@ -56,6 +56,8 @@ export function DispatchesPage() {
             else next.delete(name);
           }
           if (!("page" in changes)) next.delete("page");
+          // What this filter was called in addresses saved before 2026-12-23.
+          if ("app" in changes) next.delete("client");
           return next;
         },
         { replace: true },
@@ -120,10 +122,10 @@ export function DispatchesPage() {
       label: stateText[state as DispatchState]?.label ?? state,
       clear: () => update({ state: "" }),
     },
-    client && { key: "client", label: clientName, clear: () => update({ client: "" }) },
+    client && { key: "client", label: clientName, clear: () => update({ app: "" }) },
   ].filter(Boolean) as FilterChip[];
 
-  const clearAll = () => update({ state: "", client: "", search: "" });
+  const clearAll = () => update({ state: "", app: "", search: "" });
 
   return (
     <SearchContainer>
@@ -142,8 +144,8 @@ export function DispatchesPage() {
           </span>
         }
         restricted={[
-          "An operator sees every client's dispatches.",
-          "Clip delivers what its clients hand over. A client's own records, such as a dispatch waiting for approval, stay with that client.",
+          "An operator sees every app's dispatches.",
+          "Clip delivers what apps hand over. An app's own records, such as a dispatch waiting for approval, stay with that app.",
         ]}
       />
 
@@ -170,12 +172,12 @@ export function DispatchesPage() {
           </SelectControl>
 
           <SelectControl
-            label="Client"
+            label="App"
             value={client}
-            onChange={(value) => update({ client: value })}
+            onChange={(value) => update({ app: value })}
             className="max-w-[240px] min-w-[170px]"
           >
-            <option value="">Client: all</option>
+            <option value="">App: all</option>
             {(clients.data ?? []).map((c) => (
               <option key={c.handle} value={c.handle}>
                 {c.name}

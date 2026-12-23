@@ -106,8 +106,8 @@ export function ClientPage() {
     return (
       <PageContainer width="full" className="max-w-[1100px]">
         <PageFailed
-          title="Couldn't load the client"
-          back={<BackLink to="/clients">Clients</BackLink>}
+          title="Couldn't load the app"
+          back={<BackLink to="/apps">Apps</BackLink>}
           error={clients.error}
           onRetry={() => void clients.refetch()}
         />
@@ -119,8 +119,8 @@ export function ClientPage() {
   if (!client)
     return (
       <PageContainer width="full" className="max-w-[1100px]">
-        <RecordNotFound title="Client not found" back={<BackLink to="/clients">Clients</BackLink>}>
-          No client has the handle <span className="font-mono">{handle}</span>.
+        <RecordNotFound title="App not found" back={<BackLink to="/apps">Apps</BackLink>}>
+          No app has the handle <span className="font-mono">{handle}</span>.
         </RecordNotFound>
       </PageContainer>
     );
@@ -128,7 +128,7 @@ export function ClientPage() {
   return (
     <PageContainer width="full" className="max-w-[1100px]">
       <div className="space-y-1.5">
-        <BackLink to="/clients">Clients</BackLink>
+        <BackLink to="/apps">Apps</BackLink>
         <PageHeader
           title={
             <span className="flex flex-wrap items-center gap-2">
@@ -140,7 +140,7 @@ export function ClientPage() {
           actions={
             <>
               <Button variant="outline" onClick={() => setEditing(true)}>
-                Edit client
+                Edit app
               </Button>
               <Button onClick={() => setIssuing(true)}>Issue a key</Button>
             </>
@@ -150,7 +150,7 @@ export function ClientPage() {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <GroupCard
-          title="Client details"
+          title="App details"
           fields={[
             { label: "Handle", value: <span className="font-mono">{client.handle}</span> },
             {
@@ -183,7 +183,7 @@ export function ClientPage() {
               label: "Dispatches",
               value: (
                 <Link
-                  to={`/dispatches?client=${encodeURIComponent(client.handle)}`}
+                  to={`/dispatches?app=${encodeURIComponent(client.handle)}`}
                   className="text-link hover:underline"
                 >
                   {count(client.dispatches)}
@@ -206,7 +206,7 @@ export function ClientPage() {
         ) : (
           <SearchCard>
             {keys.data.length === 0 ? (
-              <SearchEmpty message="This client has no keys" />
+              <SearchEmpty message="This app has no keys" />
             ) : (
               <GridScroller minWidth={810}>
                 <GridHeader columns={KEY_COLUMNS} />
@@ -276,7 +276,7 @@ export function ClientPage() {
         <p>
           Anything using the key labelled{" "}
           <span className="text-foreground font-medium">{revoking?.label ?? "with no label"}</span>{" "}
-          is refused from its next request, and can no longer send mail as this client.
+          is refused from its next request, and can no longer send mail as this app.
         </p>
         <p>A revoked key cannot be brought back. Issue a new one instead.</p>
       </ConfirmDialog>
@@ -345,7 +345,7 @@ function EditClientDialog({ client, onClose }: { client: Client; onClose: () => 
       void queryClient.invalidateQueries({ queryKey: ["clients"] });
       onClose();
       if (edited.handle !== client.handle)
-        void navigate(`/clients/${encodeURIComponent(edited.handle)}`, { replace: true });
+        void navigate(`/apps/${encodeURIComponent(edited.handle)}`, { replace: true });
     },
   });
 
@@ -378,9 +378,9 @@ function EditClientDialog({ client, onClose }: { client: Client; onClose: () => 
           className="space-y-4"
         >
           <DialogHeader>
-            <DialogTitle>Edit client</DialogTitle>
+            <DialogTitle>Edit app</DialogTitle>
             <DialogDescription>
-              A change is in force from the client&apos;s next request.
+              A change is in force from the app&apos;s next request.
             </DialogDescription>
           </DialogHeader>
 
@@ -415,9 +415,9 @@ function EditClientDialog({ client, onClose }: { client: Client; onClose: () => 
             </p>
             {renamed && (
               <p className="text-warning text-xs">
-                The server&apos;s configuration names this handle for the client&apos;s default
-                always-delivered tags. Rename it there too, or they stop applying to this client.
-                Tags changed on this page follow the client.
+                The server&apos;s configuration names this handle for the app&apos;s default
+                always-delivered tags. Rename it there too, or they stop applying to this app. Tags
+                changed on this page follow the app.
               </p>
             )}
           </div>
@@ -490,7 +490,7 @@ function EditClientDialog({ client, onClose }: { client: Client; onClose: () => 
 
             {removed.length > 0 && (
               <p className="text-warning text-xs">
-                Mail the client submits from{" "}
+                Mail the app submits from{" "}
                 {removed.length === 1 ? "a removed domain" : "the removed domains"} is refused from
                 its next request.
               </p>

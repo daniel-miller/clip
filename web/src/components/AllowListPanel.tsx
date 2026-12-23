@@ -32,16 +32,14 @@ function Entries({ values }: { values: string[] }) {
 
 function Rules({ rules }: { rules: AlwaysDeliverTag[] }) {
   if (rules.length === 0)
-    return (
-      <p className="text-muted-foreground pl-4 text-sm">No client has an always-delivered tag</p>
-    );
+    return <p className="text-muted-foreground pl-4 text-sm">No app has an always-delivered tag</p>;
 
   return (
     <ul className="pl-4">
       {rules.map((rule) => (
         <li key={`${rule.client} ${rule.tag}`} className="text-sm">
           <Link
-            to={`/clients/${encodeURIComponent(rule.client)}`}
+            to={`/apps/${encodeURIComponent(rule.client)}`}
             className="text-link font-mono hover:underline"
           >
             {rule.client}
@@ -164,7 +162,7 @@ function Outcomes({ couriers: c }: { couriers: Couriers }) {
           <Kind title="A message to one of these addresses or domains">
             <Entries values={c.allowedRecipients} />
           </Kind>
-          <Kind title="A dispatch of one message, to anyone, from a client with one of these tags">
+          <Kind title="A dispatch of one message, to anyone, from an app with one of these tags">
             <Rules rules={c.alwaysDeliver} />
           </Kind>
         </Column>
@@ -176,7 +174,7 @@ function Outcomes({ couriers: c }: { couriers: Couriers }) {
       </div>
       <p className="text-muted-foreground text-xs">
         Each delivery records why it was delivered or shredded. The allowed recipients are changed
-        in configuration. A client&apos;s always-delivered tags are changed on its page.
+        in configuration. An app&apos;s always-delivered tags are changed on its page.
       </p>
     </div>
   );

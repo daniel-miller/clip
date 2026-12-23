@@ -81,7 +81,7 @@ public sealed class ClientKeysController(
         if (outcome == RevokeOutcome.NotFound)
             return Problem(
                 title: "No such key",
-                detail: $"The client '{handle}' has no key {prefix}.",
+                detail: $"The app '{handle}' has no key {prefix}.",
                 statusCode: StatusCodes.Status404NotFound);
 
         if (outcome == RevokeOutcome.AlreadyRevoked)
@@ -109,7 +109,7 @@ public sealed class ClientKeysController(
         if (outcome == DeleteKeyOutcome.NotFound)
             return Problem(
                 title: "No such key",
-                detail: $"The client '{handle}' has no key {prefix}.",
+                detail: $"The app '{handle}' has no key {prefix}.",
                 statusCode: StatusCodes.Status404NotFound);
 
         if (outcome == DeleteKeyOutcome.StillLive)
@@ -128,7 +128,7 @@ public sealed class ClientKeysController(
         User.FindFirst(OperatorAuthenticationHandler.EmailClaim)?.Value ?? "unknown";
 
     private ObjectResult NoSuchClient() => Problem(
-        title: "No such client",
+        title: "No such app",
         statusCode: StatusCodes.Status404NotFound);
 }
 

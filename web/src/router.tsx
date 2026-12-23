@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, redirect } from "react-router";
 import { RouteError } from "./components/PageState";
 import { Shell } from "./components/Shell";
 import { ClientPage } from "./routes/ClientPage";
@@ -31,8 +31,14 @@ export const router = createBrowserRouter([
           { path: "events", element: <EventsPage /> },
           { path: "events/:eventId", element: <EventPage /> },
           { path: "shredded", element: <ShreddedPage /> },
-          { path: "clients", element: <ClientsPage /> },
-          { path: "clients/:handle", element: <ClientPage /> },
+          { path: "apps", element: <ClientsPage /> },
+          { path: "apps/:handle", element: <ClientPage /> },
+          // What these pages were called before 2026-12-23, for saved links.
+          { path: "clients", loader: () => redirect("/apps") },
+          {
+            path: "clients/:handle",
+            loader: ({ params }) => redirect(`/apps/${encodeURIComponent(params.handle ?? "")}`),
+          },
           { path: "couriers", element: <CouriersPage /> },
           { path: "about", element: <SystemPage /> },
           { path: "settings", element: <SettingsPage /> },

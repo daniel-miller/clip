@@ -51,7 +51,7 @@ const MATCHED_LABEL: Record<string, string> = {
 export function EventsPage() {
   const [params, setParams] = useSearchParams();
   const type = params.get("type") ?? "";
-  const client = params.get("client") ?? "";
+  const client = params.get("app") ?? params.get("client") ?? "";
   const matched = params.get("matched") ?? "";
   // The two parts of a queue's name, whatever this deployment calls them.
   const queue1 = params.get("queue1") ?? "";
@@ -71,6 +71,8 @@ export function EventsPage() {
             else next.delete(name);
           }
           if (!("page" in changes)) next.delete("page");
+          // What this filter was called in addresses saved before 2026-12-23.
+          if ("app" in changes) next.delete("client");
           return next;
         },
         { replace: true },
@@ -144,7 +146,7 @@ export function EventsPage() {
 
   const chips = [
     type && { key: "type", label: type, clear: () => update({ type: "" }) },
-    client && { key: "client", label: clientName, clear: () => update({ client: "" }) },
+    client && { key: "client", label: clientName, clear: () => update({ app: "" }) },
     matched && {
       key: "matched",
       label: MATCHED_LABEL[matched] ?? matched,
@@ -160,7 +162,7 @@ export function EventsPage() {
   ].filter(Boolean) as FilterChip[];
 
   const clearAll = () =>
-    update({ type: "", client: "", matched: "", queue1: "", queue2: "", search: "" });
+    update({ type: "", app: "", matched: "", queue1: "", queue2: "", search: "" });
 
   return (
     <SearchContainer>
@@ -205,12 +207,12 @@ export function EventsPage() {
           </SelectControl>
 
           <SelectControl
-            label="Client"
+            label="App"
             value={client}
-            onChange={(value) => update({ client: value })}
+            onChange={(value) => update({ app: value })}
             className="max-w-[240px] min-w-[170px]"
           >
-            <option value="">Client: all</option>
+            <option value="">App: all</option>
             {(clients.data ?? []).map((c) => (
               <option key={c.handle} value={c.handle}>
                 {c.name}

@@ -334,7 +334,7 @@ public sealed partial class OperatorController(
 
         if (name.Length is 0 or > MaxClientName || name.Any(char.IsControl))
             return Invalid(
-                "The client needs a name.", $"Give it a name of at most {MaxClientName} characters.");
+                "The app needs a name.", $"Give it a name of at most {MaxClientName} characters.");
 
         var newHandle = string.IsNullOrWhiteSpace(request.Handle) ? client.Handle : request.Handle.Trim();
 
@@ -346,7 +346,7 @@ public sealed partial class OperatorController(
 
         if (request.Domains is null)
             return Invalid(
-                "The sending domains are missing.", "Send every domain the client is to keep.");
+                "The sending domains are missing.", "Send every domain the app is to keep.");
 
         var domains = request.Domains
             .Select(x => (x ?? string.Empty).Trim().ToLowerInvariant())
@@ -374,7 +374,7 @@ public sealed partial class OperatorController(
             return NoSuchClient();
 
         if (outcome == ClientEditOutcome.HandleTaken)
-            return Refused("That handle is taken.", $"Another client is already called '{newHandle}'.");
+            return Refused("That handle is taken.", $"Another app is already called '{newHandle}'.");
 
         logger.LogInformation(
             "Operator {Operator} edited client {Client}: name {OldName} to {Name}, handle to {Handle}, "
@@ -436,7 +436,7 @@ public sealed partial class OperatorController(
         if (malformed is not null)
             return Invalid(
                 "That tag cannot be used.",
-                $"A tag is the one the client puts on its dispatch, on one line, at most {MaxTag} characters.");
+                $"A tag is the one the app puts on its dispatch, on one line, at most {MaxTag} characters.");
 
         var before = (await always.InForceAsync(client.Handle, cancellationToken)).Select(x => x.Tag).ToList();
 
@@ -750,7 +750,7 @@ public sealed partial class OperatorController(
         statusCode: StatusCodes.Status400BadRequest);
 
     private ObjectResult NoSuchClient() => Problem(
-        title: "No such client",
+        title: "No such app",
         statusCode: StatusCodes.Status404NotFound);
 
     private ObjectResult NoSuchDispatch() => Problem(

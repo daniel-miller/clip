@@ -228,7 +228,7 @@ function EditTagsDialog({
                     reaches whoever it is addressed to, even someone not on the allow-list.
                   </p>
                   <p>
-                    If the client sends a mailout one message at a time with this tag, every real
+                    If the app sends a mailout one message at a time with this tag, every real
                     person in it gets the mail. Add only mail a person asks for themselves, such as
                     a password reset.
                   </p>
@@ -332,7 +332,7 @@ function EditTagsDialog({
                 </Button>
               </div>
               <p className="text-muted-foreground text-xs">
-                The tag the client puts on its dispatch, matched without regard to case
+                The tag the app puts on its dispatch, matched without regard to case
               </p>
 
               {widened.length > 0 && (

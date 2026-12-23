@@ -103,7 +103,7 @@ describe("DispatchesPage", () => {
 
   it("chips each filter in the address, and asks for the first page of 25", async () => {
     const asked = serve();
-    show("/dispatches?state=held&client=mailer");
+    show("/dispatches?state=held&app=mailer");
 
     expect(await screen.findByRole("button", { name: /Held/ })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Mailer/ })).toBeInTheDocument();
@@ -114,23 +114,34 @@ describe("DispatchesPage", () => {
     expect(first.get("page")).toBe("1");
   });
 
+  it("still reads the app filter from an address saved under its old name, and clears it", async () => {
+    const user = userEvent.setup();
+    const asked = serve();
+    show("/dispatches?client=mailer");
+
+    await user.click(await screen.findByRole("button", { name: /Mailer/ }));
+
+    expect(listed(asked)[0].get("client")).toBe("mailer");
+    await waitFor(() => expect(screen.getByLabelText("Address")).toHaveTextContent(/^$/));
+  });
+
   it("removes one filter with its chip and leaves the other", async () => {
     const user = userEvent.setup();
     serve();
-    show("/dispatches?state=held&client=mailer&page=3");
+    show("/dispatches?state=held&app=mailer&page=3");
 
     await user.click(await screen.findByRole("button", { name: /Held/ }));
 
     // Back to the first page as well: page 3 of the old result means nothing in the new one.
     await waitFor(() =>
-      expect(screen.getByLabelText("Address")).toHaveTextContent(/^\?client=mailer$/),
+      expect(screen.getByLabelText("Address")).toHaveTextContent(/^\?app=mailer$/),
     );
   });
 
   it("clears every filter at once", async () => {
     const user = userEvent.setup();
     serve();
-    show("/dispatches?state=held&client=mailer&search=invoice");
+    show("/dispatches?state=held&app=mailer&search=invoice");
 
     await user.click(await screen.findByRole("button", { name: "Clear all" }));
 

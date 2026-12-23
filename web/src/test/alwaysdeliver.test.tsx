@@ -83,9 +83,9 @@ function show(ui: React.ReactNode) {
   render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <MemoryRouter initialEntries={["/clients/mailer"]}>
+        <MemoryRouter initialEntries={["/apps/mailer"]}>
           <Routes>
-            <Route path="/clients/:handle" element={ui} />
+            <Route path="/apps/:handle" element={ui} />
           </Routes>
         </MemoryRouter>
       </TooltipProvider>
