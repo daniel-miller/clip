@@ -26,7 +26,7 @@ calling application; Clip receives resolved recipients and rendered content.
 | `tools/` | Dev-loop scripts for a local clone. |
 | `build/` | `build.ps1`, which makes a release as four zips in `dist/`. |
 | `ops/` | Scripts that run on the server: environment setup, backup, watchdog. |
-| `docs/` | `deployment.md`, what a server needs to run Clip. |
+| `docs/` | `deployment.md`, what a server needs to run Clip, and `rename-client-to-app.md`, a rename still to do. |
 
 ## Running locally
 
@@ -58,6 +58,9 @@ dotnet test
 `http://localhost:5155/diagnostic/health` answers when the API is up.
 
 ## Giving an application access
+
+The web app calls an application that sends through Clip an "app". The API, database, command line
+and configuration call it a "client". `docs/rename-client-to-app.md` is the reminder to align them.
 
 Every endpoint except `diagnostic/health` and `diagnostic/version` needs a client key, sent as
 `Authorization: Bearer clip_...`. Clients and keys are managed from the CLI:
