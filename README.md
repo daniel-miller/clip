@@ -141,7 +141,7 @@ What an operator can read, across every client:
 | `GET /operator/events/queues` | The parts of the queue names among the events, each with its name from `Clip:Couriers:Mailgun:QueueParts` and the values seen. Filter the list by them with `queue1` and `queue2` |
 | `GET /operator/events/{id}` | One event, with what the courier sent while that is kept |
 | `GET /operator/deliveries/{id}/message` | The message that delivery carries: sender, recipient, subject and body |
-| `GET /operator/shredded` | The newest messages the shredder kept, `take` of them (100 unless asked, 500 at most). Filter them by the parts of their queue's name with `queue1` and `queue2` |
+| `GET /operator/shredded` | The newest messages the shredder kept, `take` of them (100 unless asked, 500 at most). Filter them by the parts of their queue's name with `queue1` and `queue2`. Each names its client and dispatch, where Clip still has the delivery |
 | `GET /operator/shredded/queues` | The parts of the queue names among the shredded mail, as `GET /operator/events/queues` gives them for events |
 | `GET /operator/shredded/{name}` | One shredded message, as the file that was written |
 | `GET /operator/clients` | The clients, their domains and when a key was last used |
