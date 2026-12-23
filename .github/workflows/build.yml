@@ -30,11 +30,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    # Every major version a deployment runs on.
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["18", "19"]
+
     # A throwaway Postgres for MigrationsEndToEndTests, which applies every db/migrations file
     # to a fresh database. A migration that only fails when it runs fails the build here.
     services:
       postgres:
-        image: postgres:18
+        image: postgres:${{ matrix.postgres }}
         env:
           POSTGRES_PASSWORD: postgres
         ports:
