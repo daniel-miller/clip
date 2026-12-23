@@ -249,8 +249,9 @@ public sealed partial class OperatorController(
     /// <param name="take">How many, up to 500.</param>
     [HttpGet("operator/shredded")]
     [ProducesResponseType(typeof(ShreddedListResponse), StatusCodes.Status200OK)]
-    public ActionResult<ShreddedListResponse> Shredded(
-        [FromQuery] string? queue1, [FromQuery] string? queue2, [FromQuery] int take = 100)
+    public async Task<ActionResult<ShreddedListResponse>> Shredded(
+        [FromQuery] string? queue1, [FromQuery] string? queue2, [FromQuery] int take = 100,
+        CancellationToken cancellationToken = default)
     {
         take = Math.Clamp(take, 1, 500);
         var queue = Queue() with { First = queue1, Rest = queue2 };
@@ -263,11 +264,27 @@ public sealed partial class OperatorController(
             ? shredded.Recent(MaxShreddedSearched).Where(x => queue.Matches(x.Queue)).Take(take)
             : shredded.Recent(take);
 
+        var messages = items.ToList();
+
+        // Looked up now and not kept in the file, so mail shredded before this was asked has them
+        // too, and a client renamed since is given its current handle. A courier test is no
+        // delivery, and a delivery can be removed before its file: both go without.
+        var sources = (await reader.FindSourcesAsync(
+                [.. messages.Select(x => x.DeliveryId).OfType<Guid>().Where(x => x != Guid.Empty).Distinct()],
+                cancellationToken))
+            .ToDictionary(x => x.DeliveryId);
+
         return Ok(new ShreddedListResponse
         {
             IsWriting = shredded.IsWriting,
             Keep = couriers.Shredder.Keep,
-            Items = [.. items]
+            Items =
+            [
+                .. messages.Select(x =>
+                    x.DeliveryId is { } id && sources.TryGetValue(id, out var source)
+                        ? x with { Client = source.Client, DispatchId = source.DispatchId }
+                        : x)
+            ]
         });
     }
 

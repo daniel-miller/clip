@@ -16,6 +16,15 @@ public sealed record ShreddedMessage
     /// <summary>Null on a file whose first line is not the header the shredder writes.</summary>
     public Guid? DeliveryId { get; init; }
 
+    /// <summary>
+    /// The dispatch it belongs to. Not in the file, so whoever lists the messages looks it up.
+    /// Null for a courier test, and where Clip no longer has the delivery.
+    /// </summary>
+    public Guid? DispatchId { get; init; }
+
+    /// <summary>The handle of the client whose mail it is, found and null as the dispatch is.</summary>
+    public string? Client { get; init; }
+
     public string? Domain { get; init; }
 
     public string? From { get; init; }

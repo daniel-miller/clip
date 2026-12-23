@@ -424,6 +424,55 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     }
 
     [Fact]
+    public async Task Shredded_mail_names_its_client_and_dispatch_where_Clip_has_the_delivery()
+    {
+        if (NoDatabase) return;
+        var folder = Path.Combine(Path.GetTempPath(), "clip-shredded-" + Guid.NewGuid().ToString("N"));
+        _couriers.Shredder.Path = folder;
+
+        try
+        {
+            var dispatch = await Submit("shredded", "Shredded and found");
+            var deliveryId = TestIds.Delivery("operator-shredded", 1);
+
+            var courier = new ShredderCourier(
+                _couriers.Shredder.ToOptions(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ShredderCourier>.Instance);
+
+            // One Clip has, one it no longer has, and a courier test, which is no delivery.
+            foreach (var id in new[] { deliveryId, Guid.NewGuid(), Guid.Empty })
+                await courier.SendAsync(new CourierMessage
+                {
+                    DeliveryId = id,
+                    Domain = "mg.globex.example",
+                    From = "Clip <clip@mg.globex.example>",
+                    To = "person1@example.org",
+                    Subject = "Shredded",
+                    Html = "<p>Never sent</p>"
+                });
+
+            var browser = await SignedIn();
+            var list = await browser.GetFromJsonAsync<ShreddedListResponse>("operator/shredded");
+
+            Assert.Equal(3, list!.Items.Count);
+            var found = Assert.Single(list.Items, x => x.DeliveryId == deliveryId);
+            Assert.Equal(dispatch.DispatchId, found.DispatchId);
+            Assert.False(string.IsNullOrEmpty(found.Client));
+            Assert.All(
+                list.Items.Where(x => x.DeliveryId != deliveryId),
+                x =>
+                {
+                    Assert.Null(x.DispatchId);
+                    Assert.Null(x.Client);
+                });
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Clients_are_listed_with_their_domains()
     {
         if (NoDatabase) return;

@@ -403,6 +403,17 @@ public sealed class OperatorDashboardClient
     public DateTime LastSubmittedAt { get; set; }
 }
 
+/// <summary>Whose mail a delivery is, and the dispatch it belongs to.</summary>
+public sealed class DeliverySource
+{
+    public Guid DeliveryId { get; set; }
+
+    public Guid DispatchId { get; set; }
+
+    /// <summary>The client's handle as it is now.</summary>
+    public string Client { get; set; } = string.Empty;
+}
+
 public interface IOperatorReader
 {
     /// <param name="state">Only dispatches in this state.</param>
@@ -461,6 +472,10 @@ public interface IOperatorReader
 
     /// <summary>The message one delivery carries, or null when there is no such delivery.</summary>
     Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default);
+
+    /// <summary>The client and dispatch of each delivery Clip still has a record of.</summary>
+    Task<IReadOnlyList<DeliverySource>> FindSourcesAsync(
+        IReadOnlyCollection<Guid> deliveryIds, CancellationToken ct = default);
 
     /// <param name="days">How many days back the window reaches.</param>
     /// <param name="now">The moment the counts are taken at.</param>
@@ -594,6 +609,17 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         """;
 
     // A delivery carries its own wording only when it differs from the dispatch's.
+    private const string FindSourcesSql = """
+        select
+            v.delivery_id   as DeliveryId,
+            v.dispatch_id   as DispatchId,
+            c.client_handle as Client
+        from public.delivery v
+        join public.dispatch d on d.dispatch_id = v.dispatch_id
+        join public.client c on c.client_id = d.client_id
+        where v.delivery_id = any(@deliveryIds);
+        """;
+
     private const string FindMessageSql = """
         select
             v.delivery_id                                   as DeliveryId,
@@ -978,6 +1004,18 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         return await connection.QuerySingleOrDefaultAsync<OperatorMessage>(new CommandDefinition(
             FindMessageSql, new { deliveryId }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<DeliverySource>> FindSourcesAsync(
+        IReadOnlyCollection<Guid> deliveryIds, CancellationToken ct = default)
+    {
+        if (deliveryIds.Count == 0)
+            return [];
+
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+
+        return (await connection.QueryAsync<DeliverySource>(new CommandDefinition(
+            FindSourcesSql, new { deliveryIds = deliveryIds.ToArray() }, cancellationToken: ct))).AsList();
     }
 
     public async Task<OperatorDashboard> ReadDashboardAsync(
