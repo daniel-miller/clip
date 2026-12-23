@@ -126,7 +126,6 @@ CREATE TABLE public.client_domain (
     client_id uuid NOT NULL,
     client_domain_name character varying(253) NOT NULL,
     client_domain_created_at timestamp with time zone DEFAULT now() NOT NULL,
-    client_domain_shows_outside_mail boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_client_domain_name CHECK ((((client_domain_name)::text = lower((client_domain_name)::text)) AND ((client_domain_name)::text ~ '^[a-z0-9.-]+$'::text)))
 );
 
@@ -143,13 +142,6 @@ COMMENT ON TABLE public.client_domain IS 'The sending domains a client may use. 
 --
 
 COMMENT ON COLUMN public.client_domain.client_domain_name IS 'The domain as Mailgun knows it, lowercase, for example mg.example.org.';
-
-
---
--- Name: COLUMN client_domain.client_domain_shows_outside_mail; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client_domain.client_domain_shows_outside_mail IS 'Whether the client''s managers see courier events on this domain that matched no delivery: mail the domain sent without this Clip. An operator sets it.';
 
 
 --
