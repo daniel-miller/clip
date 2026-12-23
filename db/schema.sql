@@ -412,7 +412,6 @@ CREATE TABLE public.delivery_event (
     delivery_event_received_at timestamp with time zone DEFAULT now() NOT NULL,
     delivery_event_token character varying(100) NOT NULL,
     delivery_event_payload jsonb,
-    delivery_event_account character varying(100),
     delivery_event_domain character varying(253),
     delivery_event_variables jsonb,
     delivery_event_credential character varying(254)
@@ -508,13 +507,6 @@ COMMENT ON COLUMN public.delivery_event.delivery_event_token IS 'The single-use 
 --
 
 COMMENT ON COLUMN public.delivery_event.delivery_event_payload IS 'Everything the courier sent, as it arrived. Removed with the message bodies when the dispatch is swept; the columns beside it stay.';
-
-
---
--- Name: COLUMN delivery_event.delivery_event_account; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.delivery_event.delivery_event_account IS 'The courier''s identifier for the account the event came from. Null when the courier named none, or the event was stored before this column and its payload is gone.';
 
 
 --
