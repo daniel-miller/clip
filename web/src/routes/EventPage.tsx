@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { BackLink } from "@/components/BackLink";
-import { GroupCard } from "@/components/GroupCard";
+import { CardHeading, GroupCard } from "@/components/GroupCard";
 import { PageFailed, PageSkeleton, RecordNotFound } from "@/components/PageState";
 import { SystemIdentifiers } from "@/components/SystemIdentifiers";
 import { api, isNotFound } from "@/lib/api";
@@ -168,8 +168,8 @@ export function EventPage() {
       />
 
       <Card className="overflow-hidden">
-        <div className="border-border bg-muted/30 border-b px-4 py-2.5">
-          <h3 className="lm-eyebrow">Payload</h3>
+        <div className="px-4 pt-4">
+          <CardHeading title="Payload" />
         </div>
         {e.payload ? (
           <pre className="max-h-[40rem] overflow-auto p-4 font-mono text-xs">

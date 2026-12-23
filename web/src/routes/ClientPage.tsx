@@ -159,6 +159,7 @@ export function ClientPage() {
             },
             {
               label: "Sending domains",
+              stacked: client.domains.length > 1,
               value:
                 client.domains.length === 0 ? (
                   <Absent>none</Absent>

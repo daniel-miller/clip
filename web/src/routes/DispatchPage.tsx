@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { BackLink } from "@/components/BackLink";
 import { DeliverySheet } from "@/components/DeliverySheet";
 import { DispatchActions } from "@/components/DispatchActions";
-import { GroupCard, type GroupField } from "@/components/GroupCard";
+import { CardHeading, GroupCard, type GroupField } from "@/components/GroupCard";
 import {
   PageError,
   PageFailed,
@@ -267,11 +267,9 @@ function StatusTally({ dispatch }: { dispatch: Dispatch }) {
   const present = deliveryStatuses.filter((status) => (dispatch.deliveries[status] ?? 0) > 0);
 
   return (
-    <Card className="overflow-hidden">
-      <div className="border-border bg-muted/30 border-b px-4 py-2.5">
-        <h3 className="lm-eyebrow">Delivery status</h3>
-      </div>
-      <div className="px-4 py-1">
+    <Card className="px-4 pt-4 pb-1">
+      <CardHeading title="Delivery status" />
+      <div className="mt-1.5">
         {present.length === 0 ? (
           <p className="text-muted-foreground py-6 text-center text-sm">No recipients yet</p>
         ) : (

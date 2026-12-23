@@ -110,6 +110,7 @@ export function SystemPage() {
             fields={[
               {
                 label: "Addresses",
+                stacked: operators.length > 1,
                 value:
                   operators.length === 0 ? (
                     <span className="text-muted-foreground font-normal">None listed</span>

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CardHeading } from "@/components/GroupCard";
 import {
   Dialog,
   DialogContent,
@@ -65,9 +66,9 @@ export function AlwaysDeliverPanel({ client }: { client: Client }) {
   });
 
   return (
-    <Card className="overflow-hidden">
-      <div className="border-border bg-muted/30 flex items-center justify-between gap-3 border-b px-4 py-1.5">
-        <h3 className="lm-eyebrow">Always delivered</h3>
+    <Card>
+      <div className="flex items-center justify-between gap-3 px-4 pt-2">
+        <CardHeading title="Always delivered" />
         <Button
           variant="ghost"
           size="sm"
