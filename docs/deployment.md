@@ -100,6 +100,10 @@ The Octopus project deploys a release in four steps, stopping at the first failu
    migration stops the deploy before IIS is touched.
 2. **Web.** `Clip.Web` becomes the root of the site `<owner>.<env>.clip`, bound to the
    environment's host name.
+   This step also turns anonymous authentication on and Windows authentication off for the site,
+   and the `/api` application inherits both. Clip's own `web.config` files leave them out,
+   because IIS locks those sections by default and answers HTTP 500.19 to a file that sets them.
+   A site made any other way needs both set by hand.
 3. **API.** `Clip.Api` becomes the `/api` application, in the pool `<owner>.<env>.clip.api`.
    The package's own `PostDeploy.ps1` then keeps that pool always running, never idling out and
    recycled once a day at 04:00, starts the API without waiting for a request, and lets the
