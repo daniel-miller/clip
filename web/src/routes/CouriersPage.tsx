@@ -13,27 +13,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CardHeading, GroupCard, type GroupField } from "@/components/GroupCard";
+import { MailReachStrip } from "@/components/MailReachStrip";
 import { PageFailed, PageSkeleton } from "@/components/PageState";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { plural, who } from "@/lib/status";
-import type { AlwaysDeliverTag, Couriers, MailReach } from "@/lib/types";
+import type { AlwaysDeliverTag, Couriers } from "@/lib/types";
 
 const COURIER_NAMES: Record<string, string> = { mailgun: "Mailgun", shredder: "Shredder" };
-
-/** A headline names this many allowed entries, and counts them past it. */
-const NAMED_ENTRIES = 3;
-
-function reachOf(c: Couriers): MailReach {
-  if (c.active === "shredder") return "nobody";
-  return c.allowedRecipients.length > 0 ? "allowed" : "everyone";
-}
-
-/** "a", "a and b", or "a, b and c". */
-function joined(values: string[]): string {
-  if (values.length < 2) return values.join("");
-  return `${values.slice(0, -1).join(", ")} and ${values[values.length - 1]}`;
-}
 
 function OnOff({ on, yes, no }: { on: boolean; yes: string; no: string }) {
   return <Badge variant={on ? "success" : "warning"}>{on ? yes : no}</Badge>;
@@ -55,82 +42,6 @@ function EnvironmentBadge({ name }: { name: string }) {
 /** A quiet explanation under a value, beside what it explains. */
 function Sub({ children }: { children: React.ReactNode }) {
   return <span className="text-muted-foreground mt-0.5 block text-xs font-normal">{children}</span>;
-}
-
-function reachText(c: Couriers, reach: MailReach): { headline: string; detail: string } {
-  if (reach === "nobody")
-    return {
-      headline: "Mail reaches nobody",
-      detail:
-        "The Shredder courier accepts every message and sends none. Each is kept as a file to look at.",
-    };
-
-  if (reach === "everyone")
-    return {
-      headline: "Mail reaches everyone it is addressed to",
-      detail: "No allow-list is set in this environment.",
-    };
-
-  const allowed = c.allowedRecipients;
-  const tags = c.alwaysDeliver.length;
-  return {
-    headline:
-      allowed.length > NAMED_ENTRIES
-        ? `Mail reaches only ${allowed.length} addresses and domains`
-        : `Mail reaches only ${joined(allowed)}`,
-    detail:
-      tags > 0
-        ? `Everything else is shredded, except ${plural(tags, "always-delivered tag", "always-delivered tags")}.`
-        : "Everything else is shredded.",
-  };
-}
-
-const REACH_LOOK: Record<MailReach, { icon: string; iconTone: string; card: string }> = {
-  allowed: {
-    icon: "fa-filter",
-    iconTone: "text-primary",
-    card: "border-primary/25 bg-primary/5",
-  },
-  nobody: { icon: "fa-ban", iconTone: "text-muted-foreground", card: "bg-muted" },
-  everyone: { icon: "fa-globe", iconTone: "text-muted-foreground", card: "" },
-};
-
-/**
- * Who mail really reaches, said first. Every answer is a valid configuration, so none of them is
- * coloured as a warning.
- */
-function ReachStrip({ couriers }: { couriers: Couriers }) {
-  const reach = reachOf(couriers);
-  const { headline, detail } = reachText(couriers, reach);
-  const look = REACH_LOOK[reach];
-
-  return (
-    <Card
-      role="region"
-      aria-label="Who mail reaches"
-      className={cn("flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3.5", look.card)}
-    >
-      <i
-        className={cn("fa-sharp fa-regular fa-fw mt-1 text-base", look.icon, look.iconTone)}
-        aria-hidden="true"
-      />
-      {/* The basis is what makes the link drop to its own line on a phone, not squeeze the text. */}
-      <div className="min-w-0 flex-1 basis-60">
-        <p className="text-foreground-strong text-base leading-6 font-semibold [overflow-wrap:anywhere]">
-          {headline}
-        </p>
-        <p className="text-muted-foreground mt-0.5 text-sm">{detail}</p>
-      </div>
-      {reach !== "everyone" && (
-        <Link
-          to="/shredded"
-          className="text-link shrink-0 text-sm leading-6 font-medium hover:underline max-sm:pl-8"
-        >
-          See shredded mail
-        </Link>
-      )}
-    </Card>
-  );
 }
 
 function CourierCard({ couriers: c }: { couriers: Couriers }) {
@@ -364,7 +275,7 @@ export function CouriersPage() {
         subtitle="How this environment sends mail, and who it really reaches"
       />
 
-      <ReachStrip couriers={c} />
+      <MailReachStrip couriers={c} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start gap-4">
         <CourierCard couriers={c} />

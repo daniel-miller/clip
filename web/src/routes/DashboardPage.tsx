@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { MailReachStrip } from "@/components/MailReachStrip";
 import { PageError, PageLoading } from "@/components/PageState";
 import {
   GridBody,
@@ -37,6 +38,9 @@ const COLUMNS: GridColumn[] = [
   { key: "outcomes", label: "Delivery status", width: "300px" },
   { key: "last", label: "Last submitted", width: "200px" },
 ];
+
+/** Live reaches everyone, which needs no saying. Anywhere else, quiet can look like a fault. */
+const isLive = (environment: string) => environment.toLowerCase() === "live";
 
 /** The stall threshold in words, read from the constant so the page and the rule cannot drift. */
 const BEHIND_AFTER = formatDuration(BEHIND_AFTER_MS);
@@ -363,9 +367,9 @@ function EmptyWindow({ span }: { span: string }) {
 }
 
 /**
- * The home page. It leads with whether mail is moving and what is true right now, whatever the
- * window. Under that is the mail submitted in the window and what became of it, with the window
- * switch beside the figures it changes.
+ * The home page. Outside live it first says who mail reaches. Then comes whether mail is moving
+ * and what is true right now, whatever the window. Under that is the mail submitted in the window
+ * and what became of it, with the window switch beside the figures it changes.
  */
 export function DashboardPage() {
   const [days, setDays] = useState<number>(1);
@@ -418,6 +422,10 @@ export function DashboardPage() {
 
       {dashboard.isError && (
         <PageError error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+      )}
+
+      {couriers.data && !isLive(couriers.data.environment) && (
+        <MailReachStrip couriers={couriers.data} />
       )}
 
       {d ? (

@@ -57,7 +57,13 @@ describe("DashboardPage", () => {
     environment: "Local",
   };
 
-  const couriers: Partial<Couriers> = { active: "mailgun", workerEnabled: true };
+  const couriers: Partial<Couriers> = {
+    environment: "Test",
+    active: "mailgun",
+    workerEnabled: true,
+    allowedRecipients: ["@example.org"],
+    alwaysDeliver: [],
+  };
 
   function json(body: unknown) {
     return new Response(JSON.stringify(body), {
@@ -67,7 +73,7 @@ describe("DashboardPage", () => {
   }
 
   /** The windows the dashboard was asked for, in order. */
-  function serve(over: Partial<Dashboard> = {}) {
+  function serve(over: Partial<Dashboard> = {}, courier: Partial<Couriers> = {}) {
     const asked: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -75,7 +81,7 @@ describe("DashboardPage", () => {
         const url = new URL(input, "http://clip.test");
         if (url.pathname === "/api/auth/session") return json(session);
         if (url.pathname === "/api/operator/clients") return json([{ handle: "acme-live" }]);
-        if (url.pathname === "/api/operator/couriers") return json(couriers);
+        if (url.pathname === "/api/operator/couriers") return json({ ...couriers, ...courier });
         if (url.pathname === "/api/operator/dashboard") {
           const days = Number(url.searchParams.get("days"));
           asked.push(String(days));
@@ -155,6 +161,24 @@ describe("DashboardPage", () => {
       "/mailouts?state=held",
     );
     expect(screen.queryByRole("link", { name: "Review held mailouts" })).toBeNull();
+  });
+
+  it("says first who mail reaches, outside live", async () => {
+    serve();
+    show();
+
+    const reach = await screen.findByRole("region", { name: "Who mail reaches" });
+    expect(reach).toHaveTextContent("Mail reaches only @example.org");
+    const flow = await screen.findByRole("region", { name: "Mail flow" });
+    expect(reach.compareDocumentPosition(flow)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("does not say who mail reaches on live", async () => {
+    serve({}, { environment: "live", allowedRecipients: [] });
+    show();
+
+    expect(await screen.findByRole("link", { name: "mailgun" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Who mail reaches" })).toBeNull();
   });
 
   it("says how long a message has been due once the mail is behind", async () => {
