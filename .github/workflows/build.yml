@@ -54,6 +54,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The database tests run in parallel, each on a database of its own, and together can open
+      # more connections than Postgres's default of 100. A service container takes no server
+      # arguments, so the limit is raised here, and it applies only after a restart.
+      - name: Raise the Postgres connection limit
+        env:
+          CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$CONTAINER" psql -U postgres -c "alter system set max_connections = 500"
+          docker restart "$CONTAINER"
+          timeout 60 bash -c 'until docker exec "$CONTAINER" pg_isready -U postgres -h localhost; do sleep 1; done'
+          docker exec "$CONTAINER" psql -U postgres -At -c "show max_connections"
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
