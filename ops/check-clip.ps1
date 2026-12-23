@@ -24,6 +24,9 @@ param(
     [string] $HostName,
     [string] $LogFolder,
 
+    # The data volume's folder. The same one setup-environment.ps1 was given.
+    [string] $DataRoot = 'e:\srv\host',
+
     # Ask somewhere other than the environment's own host name. For rehearsing.
     [string] $Url,
 
@@ -39,7 +42,7 @@ $envRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Environment) { $Environment = Split-Path -Leaf $envRoot }
 if (-not $Owner) { $Owner = Split-Path -Leaf (Split-Path -Parent $envRoot) }
 if (-not $LogFolder) {
-    $LogFolder = Join-Path 'e:\srv\host' (Join-Path $Owner (Join-Path $Environment 'logs\clip-watchdog'))
+    $LogFolder = Join-Path $DataRoot (Join-Path $Owner (Join-Path $Environment 'logs\clip-watchdog'))
 }
 
 # The API's own pool, which Octopus names <owner>.<environment>.clip.api. The site's pool only

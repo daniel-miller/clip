@@ -4,7 +4,7 @@
 # Owner and environment come from this script's own location rather than from constants.
 # Clip's scripts deploy to c:\srv\opt\<owner>\<environment>\scripts\clip\, so the path already
 # names both, and the database and backup folder follow from them: clip_<environment> under
-# e:\srv\host\<owner>\<environment>\backups\clip.
+# e:\srv\host\<owner>\<environment>\backups\clip, or under another folder with -DataRoot.
 #
 # Registered by register-create-db-backup.ps1, in live and in test.
 [CmdletBinding()]
@@ -13,6 +13,9 @@ param(
     [string] $Environment,
     [string] $Database,
     [string] $BackupFolder,
+
+    # The data volume's folder. The same one setup-environment.ps1 was given.
+    [string] $DataRoot = 'e:\srv\host',
 
     [string] $Server = 'localhost',
     [int]    $Port = 5432,
@@ -44,7 +47,7 @@ if (-not $Owner) { $Owner = Split-Path -Leaf (Split-Path -Parent $envRoot) }
 
 if (-not $Database) { $Database = "clip_$Environment" }
 if (-not $BackupFolder) {
-    $BackupFolder = Join-Path 'e:\srv\host' (Join-Path $Owner (Join-Path $Environment 'backups\clip'))
+    $BackupFolder = Join-Path $DataRoot (Join-Path $Owner (Join-Path $Environment 'backups\clip'))
 }
 
 # pg_dump reads the password from PGPASSWORD. It is deliberately not cleared on exit: a .ps1

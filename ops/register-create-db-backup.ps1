@@ -26,6 +26,9 @@ param(
     # db-backup.example.json. Omitted, the task dumps to the local folder and ships nothing.
     [string] $ConfigPath,
 
+    # The data volume's folder. The same one setup-environment.ps1 was given.
+    [string] $DataRoot = 'e:\srv\host',
+
     [string] $TaskFolder = '\Clip\'
 )
 
@@ -36,6 +39,9 @@ $envRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 if (-not $Environment) { $Environment = Split-Path -Leaf $envRoot }
 if (-not $Owner) { $Owner = Split-Path -Leaf (Split-Path -Parent $envRoot) }
+
+# A closing backslash would escape the quote after it in the task's command line.
+$DataRoot = $DataRoot.TrimEnd('\')
 
 # Deliberately no bypass switch. Registering this anywhere else is a decision, and a decision
 # should look like an edit to this list rather than a flag somebody passes once at 2am.
@@ -68,6 +74,7 @@ if ($elsewhere) {
 Write-Host "Owner   : $Owner"
 Write-Host "Env     : $Environment"
 Write-Host "Script  : $scriptPath"
+Write-Host "Data    : $DataRoot"
 Write-Host "Task    : $TaskFolder$taskName"
 
 # Checked here rather than left to fail at 05:30 in a task nobody is watching. A task
@@ -88,7 +95,7 @@ $copyArgument = if ($ConfigPath) { " -ConfigPath `"$ConfigPath`"" } else { '' }
 # PowerShell 5.1 fails them only at run time.
 $action = New-ScheduledTaskAction `
     -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`"$copyArgument" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" -DataRoot `"$DataRoot`"$copyArgument" `
     -WorkingDirectory $PSScriptRoot
 
 # Local time, on the server's clock. Pick a time clear of any other backup on the same server,
@@ -115,7 +122,7 @@ Register-ScheduledTask `
     -Trigger $trigger `
     -Settings $settings `
     -Principal $principal `
-    -Description "Backs up the $Owner $Environment Clip database to e:\srv\host\$Owner\$Environment\backups\clip with 10-day retention. Fires daily at $At local." `
+    -Description "Backs up the $Owner $Environment Clip database to $DataRoot\$Owner\$Environment\backups\clip with 10-day retention. Fires daily at $At local." `
     -Force | Out-Null
 
 Write-Host "Registered $TaskFolder$taskName" -ForegroundColor Green

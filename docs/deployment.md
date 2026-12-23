@@ -26,7 +26,9 @@ If you are standing up an environment for the first time, read "Before the first
 | `E:\srv\host\<owner>\<env>\pgdata\clip\` | The Postgres tablespace holding `clip_<env>` |
 
 The folders on E: put the app's name inside each collection, so Clip can share a tenant's
-folders with the tenant's other apps.
+folders with the tenant's other apps. Where the data belongs on another drive, pass
+`-DataRoot`, such as `-DataRoot 'F:\srv\host'`, to `setup-environment.ps1` and to both
+scheduled tasks' `register-` scripts, and name the same folder in the settings that hold a path.
 
 The IIS site and the web app's pool are `<owner>.<env>.clip`, and the API's pool is
 `<owner>.<env>.clip.api`. The database, its owner role and its tablespace are `clip_<env>`.

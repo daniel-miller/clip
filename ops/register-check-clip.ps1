@@ -15,6 +15,10 @@ param(
     [string] $Owner,
     [string] $Environment,
     [int]    $EveryMinutes = 5,
+
+    # The data volume's folder. The same one setup-environment.ps1 was given.
+    [string] $DataRoot = 'e:\srv\host',
+
     [string] $TaskFolder = '\Clip\'
 )
 
@@ -25,6 +29,9 @@ $envRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 if (-not $Environment) { $Environment = Split-Path -Leaf $envRoot }
 if (-not $Owner) { $Owner = Split-Path -Leaf (Split-Path -Parent $envRoot) }
+
+# A closing backslash would escape the quote after it in the task's command line.
+$DataRoot = $DataRoot.TrimEnd('\')
 
 if ($Environment -notin @('test', 'live')) {
     throw "This copy resolves to environment '$Environment' from $PSScriptRoot, which is not test or live."
@@ -49,6 +56,7 @@ if ($elsewhere) {
 Write-Host "Owner   : $Owner"
 Write-Host "Env     : $Environment"
 Write-Host "Script  : $scriptPath"
+Write-Host "Data    : $DataRoot"
 Write-Host "Task    : $TaskFolder$taskName, every $EveryMinutes minutes"
 Write-Host ""
 
@@ -56,7 +64,7 @@ Write-Host ""
 # PowerShell 5.1 fails them only at run time.
 $action = New-ScheduledTaskAction `
     -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`"" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" -DataRoot `"$DataRoot`"" `
     -WorkingDirectory $PSScriptRoot
 
 # Once, starting now, repeating for ever. A daily trigger with a repetition would stop
@@ -85,7 +93,7 @@ Register-ScheduledTask `
     -Trigger $trigger `
     -Settings $settings `
     -Principal $principal `
-    -Description "Asks the $Owner $Environment Clip API whether it is ready every $EveryMinutes minutes, logs the answer under e:\srv\host\$Owner\$Environment\logs\clip-watchdog, and restarts the API's application pool if the API or its worker has stopped." `
+    -Description "Asks the $Owner $Environment Clip API whether it is ready every $EveryMinutes minutes, logs the answer under $DataRoot\$Owner\$Environment\logs\clip-watchdog, and restarts the API's application pool if the API or its worker has stopped." `
     -Force | Out-Null
 
 Write-Host "Registered $TaskFolder$taskName" -ForegroundColor Green
