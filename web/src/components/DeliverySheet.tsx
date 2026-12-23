@@ -210,7 +210,7 @@ export function DeliverySheet({
           <div className="space-y-6">
             <SheetHeader>
               <SheetTitle>{delivery.address}</SheetTitle>
-              <SheetDescription>One recipient of this dispatch</SheetDescription>
+              <SheetDescription>One recipient of this mailout</SheetDescription>
             </SheetHeader>
 
             <dl className="grid grid-cols-2 gap-3">

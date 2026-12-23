@@ -23,7 +23,7 @@ const COLUMNS: GridColumn[] = [
   { key: "domains", label: "Sending domains", width: "28%" },
   { key: "keys", label: "Active keys", align: "end", width: "130px" },
   { key: "lastUsed", label: "Key last used", width: "170px" },
-  { key: "dispatches", label: "Dispatches", align: "end", width: "130px" },
+  { key: "dispatches", label: "Mailouts", align: "end", width: "130px" },
 ];
 
 // No toolbar and no pager: a deployment has a handful of clients, all of which fit on one screen.
@@ -100,7 +100,7 @@ export function ClientsPage() {
                   </span>
                   <div className="text-right font-mono">
                     <Link
-                      to={`/dispatches?app=${encodeURIComponent(client.handle)}`}
+                      to={`/mailouts?app=${encodeURIComponent(client.handle)}`}
                       className="text-link hover:underline"
                     >
                       {count(client.dispatches)}

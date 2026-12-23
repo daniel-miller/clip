@@ -37,7 +37,7 @@ function has(tags: string[], tag: string): boolean {
 /** What the tags do on this environment, in one sentence. */
 const REACH_NOTE: Record<MailReach, string> = {
   allowed:
-    "A dispatch of one message with one of these tags reaches whoever it is addressed to, even someone not on this environment's allow-list. A dispatch of more than one message is still shredded.",
+    "A mailout of one message with one of these tags reaches whoever it is addressed to, even someone not on this environment's allow-list. A mailout of more than one message is still shredded.",
   everyone:
     "This environment delivers every message to everyone it is addressed to, so these tags change nothing here.",
   nobody:
@@ -217,7 +217,7 @@ function EditTagsDialog({
               <DialogDescription asChild>
                 <div className="space-y-2">
                   <p>
-                    From the worker&apos;s next pass, a dispatch of one message from {client.name}{" "}
+                    From the worker&apos;s next pass, a mailout of one message from {client.name}{" "}
                     tagged{" "}
                     {widened.map((t, i) => (
                       <span key={t}>
@@ -263,7 +263,7 @@ function EditTagsDialog({
             <DialogHeader>
               <DialogTitle>Edit always-delivered tags</DialogTitle>
               <DialogDescription>
-                A dispatch of one message from {client.name} with one of these tags reaches its
+                A mailout of one message from {client.name} with one of these tags reaches its
                 recipient whether or not the allow-list holds them. A change is in force from the
                 worker&apos;s next pass.
               </DialogDescription>
@@ -332,7 +332,7 @@ function EditTagsDialog({
                 </Button>
               </div>
               <p className="text-muted-foreground text-xs">
-                The tag the app puts on its dispatch, matched without regard to case
+                The tag the app puts on its mailout, matched without regard to case
               </p>
 
               {widened.length > 0 && (

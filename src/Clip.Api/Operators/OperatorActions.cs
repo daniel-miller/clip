@@ -329,10 +329,10 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
     private static string? Unsendable(Locked dispatch)
     {
         if (dispatch.State is DispatchState.Open or DispatchState.Cancelled)
-            return $"The dispatch is {dispatch.State}, and nothing of a {dispatch.State} dispatch is sent.";
+            return $"The mailout is {dispatch.State}, and nothing of a {dispatch.State} mailout is sent.";
 
         return dispatch.Swept
-            ? "The message bodies of this dispatch were removed to save space, so there is nothing left to send."
+            ? "The message bodies of this mailout were removed to save space, so there is nothing left to send."
             : null;
     }
 
@@ -362,7 +362,7 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
         return state == target
             ? new DispatchChange(ChangeOutcome.Unchanged)
             : new DispatchChange(
-                ChangeOutcome.Refused, $"The dispatch is {state}, and a {state} dispatch cannot be {verb}.");
+                ChangeOutcome.Refused, $"The mailout is {state}, and a {state} mailout cannot be {verb}.");
     }
 
     private static Task<OperatorDelivery?> FindDeliveryAsync(

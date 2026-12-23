@@ -154,7 +154,7 @@ describe("ShreddedPage", () => {
     serve(everything);
     show("/shredded");
 
-    expect(await screen.findByText("2 dispatches, 5 messages")).toBeInTheDocument();
+    expect(await screen.findByText("2 mailouts, 5 messages")).toBeInTheDocument();
     expect(subjects()).toEqual(["Safety notice", "Password reset", "Safety notice"]);
     expect(screen.getByText("+2")).toBeInTheDocument();
     expect(screen.getByText("+1")).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("ShreddedPage", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "By dispatch" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "By mailout" })).toBeDisabled();
   });
 
   it("filters by reason and app from the address, and clears one with its chip", async () => {
@@ -194,7 +194,7 @@ describe("ShreddedPage", () => {
 
     await userEvent.click(screen.getByTitle("Remove filter: Reason: Not recorded"));
 
-    expect(await screen.findByText("1 dispatch, 4 messages of 5")).toBeInTheDocument();
+    expect(await screen.findByText("1 mailout, 4 messages of 5")).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("?app=mailer");
   });
 
@@ -206,12 +206,9 @@ describe("ShreddedPage", () => {
     await userEvent.click(opener);
 
     const panel = await screen.findByRole("dialog");
-    expect(within(panel).getByText("Message 2 of 3 in this dispatch")).toBeInTheDocument();
+    expect(within(panel).getByText("Message 2 of 3 in this mailout")).toBeInTheDocument();
     expect(within(panel).getByText("ben@example.org")).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: "d1" })).toHaveAttribute(
-      "href",
-      "/dispatches/d1",
-    );
+    expect(within(panel).getByRole("link", { name: "d1" })).toHaveAttribute("href", "/mailouts/d1");
 
     await userEvent.click(within(panel).getByRole("button", { name: "Next" }));
     expect(within(panel).getByText("cho@example.org")).toBeInTheDocument();

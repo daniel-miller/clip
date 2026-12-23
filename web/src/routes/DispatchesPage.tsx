@@ -28,7 +28,7 @@ import { count, stateText } from "@/lib/status";
 import { dispatchStates, type Client, type DispatchPage, type DispatchState } from "@/lib/types";
 
 const COLUMNS: GridColumn[] = [
-  { key: "dispatch", label: "Dispatch" },
+  { key: "dispatch", label: "Mailout" },
   { key: "client", label: "App", width: "180px" },
   { key: "state", label: "State", width: "130px" },
   { key: "sendAt", label: "Send time", width: "170px" },
@@ -130,7 +130,7 @@ export function DispatchesPage() {
   return (
     <SearchContainer>
       <PageHeader
-        title="Dispatches"
+        title="Mailouts"
         // The height is reserved because the line changes the moment a filter is set, and a header
         // that jumps as you filter is a header you stop trusting to stay still.
         subtitle={
@@ -140,12 +140,12 @@ export function DispatchesPage() {
                 ? baseline.data
                   ? `${total.toLocaleString()} of ${baseline.data.total.toLocaleString()} match these filters`
                   : `${total.toLocaleString()} match these filters`
-                : `${total.toLocaleString()} ${total === 1 ? "dispatch" : "dispatches"}, newest first`)}
+                : `${total.toLocaleString()} ${total === 1 ? "mailout" : "mailouts"}, newest first`)}
           </span>
         }
         restricted={[
-          "An operator sees every app's dispatches.",
-          "Clip delivers what apps hand over. An app's own records, such as a dispatch waiting for approval, stay with that app.",
+          "An operator sees every app's mailouts.",
+          "Clip delivers what apps hand over. An app's own records, such as a mailout waiting for approval, stay with that app.",
         ]}
       />
 
@@ -154,7 +154,7 @@ export function DispatchesPage() {
           <SearchInput
             value={search}
             onChange={(value) => update({ search: value })}
-            placeholder="Search by label, subject or dispatch id"
+            placeholder="Search by label, subject or mailout id"
           />
 
           <SelectControl
@@ -199,7 +199,7 @@ export function DispatchesPage() {
         ) : total === 0 ? (
           <SearchEmpty
             message={
-              filtering ? "No dispatch matches these filters" : "No dispatch has been submitted yet"
+              filtering ? "No mailout matches these filters" : "No mailout has been submitted yet"
             }
             onClearAll={filtering ? clearAll : undefined}
           />
@@ -211,7 +211,7 @@ export function DispatchesPage() {
                 <GridRow key={dispatch.dispatchId}>
                   <div className="min-w-0">
                     <Link
-                      to={`/dispatches/${dispatch.dispatchId}`}
+                      to={`/mailouts/${dispatch.dispatchId}`}
                       className="text-link block truncate font-medium hover:underline"
                     >
                       {dispatch.label ?? dispatch.subject ?? dispatch.dispatchId}

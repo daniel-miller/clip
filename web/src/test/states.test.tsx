@@ -80,7 +80,7 @@ describe("RouteError", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     function Broken(): React.ReactNode {
-      throw new Error("Cannot read the dispatch's state.");
+      throw new Error("Cannot read the mailout's state.");
     }
 
     const router = createMemoryRouter([
@@ -91,7 +91,7 @@ describe("RouteError", () => {
     expect(
       await screen.findByRole("heading", { name: "This page stopped working" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Cannot read the dispatch's state.")).toBeInTheDocument();
+    expect(screen.getByText("Cannot read the mailout's state.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
 });
@@ -105,9 +105,9 @@ describe("NotFoundPage", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to dispatches" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Back to mailouts" })).toHaveAttribute(
       "href",
-      "/dispatches",
+      "/mailouts",
     );
   });
 });
@@ -117,14 +117,14 @@ describe("DispatchPage", () => {
   const path = `/api/operator/dispatches/${id}`;
 
   it("says a dispatch the server does not have is not found, and offers no retry", async () => {
-    serve({ [path]: () => json({ title: "No such dispatch" }, 404) });
+    serve({ [path]: () => json({ title: "No such mailout" }, 404) });
     show(`/dispatches/${id}`, "/dispatches/:dispatchId", <DispatchPage />);
 
-    expect(await screen.findByRole("heading", { name: "Dispatch not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mailout not found" })).toBeInTheDocument();
     expect(screen.getByText(id)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Dispatches" })).toHaveAttribute("href", "/dispatches");
+    expect(screen.getByRole("link", { name: "Mailouts" })).toHaveAttribute("href", "/mailouts");
   });
 
   it("names what failed to load, and asks the server again when told to", async () => {
@@ -133,7 +133,7 @@ describe("DispatchPage", () => {
     show(`/dispatches/${id}`, "/dispatches/:dispatchId", <DispatchPage />);
 
     expect(
-      await screen.findByRole("heading", { name: "Couldn't load the dispatch" }),
+      await screen.findByRole("heading", { name: "Couldn't load the mailout" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Service unavailable");
 

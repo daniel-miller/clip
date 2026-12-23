@@ -70,7 +70,7 @@ describe("DispatchActions", () => {
   it("offers what the dispatch's state allows", () => {
     show(dispatch({ state: "ready" }));
     expect(screen.getByRole("button", { name: "Hold" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel dispatch" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel mailout" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send failures again" })).not.toBeInTheDocument();
   });
@@ -83,7 +83,7 @@ describe("DispatchActions", () => {
   it("offers to send failures again once a dispatch has some", () => {
     show(dispatch({ state: "completed", deliveries: { queued: 2, rejected: 1 } }));
     expect(screen.getByRole("button", { name: "Send failures again" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cancel dispatch" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel mailout" })).not.toBeInTheDocument();
   });
 
   it("asks before cancelling, and says how many recipients are stopped", async () => {
@@ -91,16 +91,16 @@ describe("DispatchActions", () => {
     const fetchMock = answer(200, cancelled);
     const onNotice = show(dispatch());
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel dispatch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel mailout" }));
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "3 recipients still waiting will never be sent this message.",
     );
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Cancel dispatch" }).at(-1)!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancel mailout" }).at(-1)!);
 
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ text: "Dispatch cancelled" }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ text: "Mailout cancelled" }));
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/operator/dispatches/11111111-1111-1111-1111-111111111111/cancel");
@@ -110,8 +110,8 @@ describe("DispatchActions", () => {
 
   it("keeps the dialog open and shows the reason when the API refuses", async () => {
     answer(409, {
-      title: "The dispatch cannot be changed.",
-      detail: "The dispatch is completed, and a completed dispatch cannot be released.",
+      title: "The mailout cannot be changed.",
+      detail: "The mailout is completed, and a completed mailout cannot be released.",
     });
     const onNotice = show(dispatch({ state: "held" }));
 
@@ -119,7 +119,7 @@ describe("DispatchActions", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Release" }).at(-1)!);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "a completed dispatch cannot be released",
+      "a completed mailout cannot be released",
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(onNotice).not.toHaveBeenCalled();
@@ -131,7 +131,7 @@ describe("DispatchActions", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Hold" }));
 
-    await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ text: "Dispatch held" }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ text: "Mailout held" }));
     expect(fetchMock.mock.calls[0][0]).toBe(
       "/api/operator/dispatches/11111111-1111-1111-1111-111111111111/hold",
     );

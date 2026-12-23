@@ -8,9 +8,9 @@ export function NotFoundPage() {
     <PageContainer width="narrow">
       <PageHeader title="Page not found" subtitle="Nothing lives at this address" />
       <Button asChild variant="outline">
-        <Link to="/dispatches">
+        <Link to="/mailouts">
           <i className="fa-sharp fa-regular fa-arrow-left" aria-hidden="true" />
-          Back to dispatches
+          Back to mailouts
         </Link>
       </Button>
     </PageContainer>

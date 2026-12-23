@@ -39,7 +39,7 @@ const COLUMNS: GridColumn[] = [
   { key: "recipient", label: "Recipient" },
   { key: "domain", label: "Sending domain", width: "210px" },
   { key: "queue", label: "Queue", width: "170px" },
-  { key: "mail", label: "Dispatch" },
+  { key: "mail", label: "Mailout" },
   { key: "reason", label: "Reason" },
 ];
 
@@ -314,7 +314,7 @@ export function EventsPage() {
                     {event.dispatchId ? (
                       <>
                         <Link
-                          to={`/dispatches/${event.dispatchId}`}
+                          to={`/mailouts/${event.dispatchId}`}
                           className="text-link block truncate hover:underline"
                         >
                           {event.dispatchLabel ?? event.dispatchId}

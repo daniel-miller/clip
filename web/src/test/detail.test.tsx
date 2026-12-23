@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("SystemIdentifiers", () => {
   it("keeps the ids out of sight until asked for", async () => {
     const user = userEvent.setup();
-    render(<SystemIdentifiers ids={[{ label: "Dispatch", value: "d-1234" }]} />);
+    render(<SystemIdentifiers ids={[{ label: "Mailout", value: "d-1234" }]} />);
 
     const toggle = screen.getByRole("button", { name: "System identifiers" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -86,9 +86,9 @@ describe("DispatchPage", () => {
     render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <MemoryRouter initialEntries={[`/dispatches/${id}`]}>
+          <MemoryRouter initialEntries={[`/mailouts/${id}`]}>
             <Routes>
-              <Route path="/dispatches/:dispatchId" element={<DispatchPage />} />
+              <Route path="/mailouts/:dispatchId" element={<DispatchPage />} />
             </Routes>
           </MemoryRouter>
         </TooltipProvider>
@@ -107,7 +107,7 @@ describe("DispatchPage", () => {
     expect(screen.getByText("Mailer · 3 recipients · submitted 2026-11-23")).toBeInTheDocument();
     expect(screen.getByText("As soon as possible")).toBeInTheDocument();
     expect(screen.getAllByText("not set")).toHaveLength(2);
-    expect(screen.getByRole("link", { name: "Dispatches" })).toHaveAttribute("href", "/dispatches");
+    expect(screen.getByRole("link", { name: "Mailouts" })).toHaveAttribute("href", "/mailouts");
   });
 
   it("asks for the first page of deliveries in a status, and chips it until it is cleared", async () => {

@@ -40,11 +40,11 @@ export function DispatchActions({
       onNotice({
         text:
           action === "hold"
-            ? "Dispatch held"
+            ? "Mailout held"
             : action === "release"
-              ? "Dispatch released"
+              ? "Mailout released"
               : action === "cancel"
-                ? "Dispatch cancelled"
+                ? "Mailout cancelled"
                 : result.retried > 0
                   ? `${plural(result.retried, "recipient", "recipients")} back in the queue`
                   : "Nothing to send again. Every failure here is mail the courier accepted and later bounced.",
@@ -99,12 +99,12 @@ export function DispatchActions({
       {(dispatch.state === "open" || dispatch.state === "ready" || dispatch.state === "held") && (
         <Button variant="outline" className="text-danger" onClick={() => ask("cancel")}>
           <i className="fa-sharp fa-regular fa-ban" aria-hidden="true" />
-          Cancel dispatch
+          Cancel mailout
         </Button>
       )}
 
       {asking === "release" && (
-        <ConfirmDialog {...dialog} title="Release this dispatch?" confirm="Release">
+        <ConfirmDialog {...dialog} title="Release this mailout?" confirm="Release">
           <p>
             {waiting === 0
               ? "No recipient is still waiting, so nothing more is sent."
@@ -118,9 +118,9 @@ export function DispatchActions({
       {asking === "cancel" && (
         <ConfirmDialog
           {...dialog}
-          title="Cancel this dispatch?"
-          confirm="Cancel dispatch"
-          dismiss="Keep dispatch"
+          title="Cancel this mailout?"
+          confirm="Cancel mailout"
+          dismiss="Keep mailout"
           destructive
         >
           <p>
@@ -129,7 +129,7 @@ export function DispatchActions({
               : `${plural(waiting, "recipient", "recipients")} still waiting will never be sent this message.`}
           </p>
           <p>
-            Mail that has already gone is not recalled, and a cancelled dispatch cannot be started
+            Mail that has already gone is not recalled, and a cancelled mailout cannot be started
             again.
           </p>
         </ConfirmDialog>

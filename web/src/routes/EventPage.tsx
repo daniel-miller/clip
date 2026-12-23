@@ -117,9 +117,9 @@ export function EventPage() {
           fields={[
             { label: "Recipient", value: e.recipient ?? <Absent>none</Absent> },
             {
-              label: "Dispatch",
+              label: "Mailout",
               value: e.dispatchId ? (
-                <Link to={`/dispatches/${e.dispatchId}`} className="text-link hover:underline">
+                <Link to={`/mailouts/${e.dispatchId}`} className="text-link hover:underline">
                   {e.dispatchLabel ?? e.dispatchId}
                 </Link>
               ) : (
@@ -186,7 +186,7 @@ export function EventPage() {
         ids={[
           { label: "Event", value: e.eventId },
           ...(e.deliveryId ? [{ label: "Delivery", value: e.deliveryId }] : []),
-          ...(e.dispatchId ? [{ label: "Dispatch", value: e.dispatchId }] : []),
+          ...(e.dispatchId ? [{ label: "Mailout", value: e.dispatchId }] : []),
           ...(e.courierMessageId ? [{ label: "Courier message", value: e.courierMessageId }] : []),
         ]}
       />

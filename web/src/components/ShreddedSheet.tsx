@@ -80,7 +80,7 @@ export function ShreddedSheet({
                   Next
                 </Button>
                 <span className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
-                  Message {at + 1} of {siblings.length} in this dispatch
+                  Message {at + 1} of {siblings.length} in this mailout
                 </span>
               </div>
             )}
@@ -109,9 +109,9 @@ export function ShreddedSheet({
                 </Fact>
               )}
               {message.dispatchId && (
-                <Fact label="Dispatch">
+                <Fact label="Mailout">
                   <Link
-                    to={`/dispatches/${message.dispatchId}`}
+                    to={`/mailouts/${message.dispatchId}`}
                     className="text-link font-mono hover:underline"
                   >
                     {message.dispatchId}

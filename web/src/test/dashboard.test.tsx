@@ -106,18 +106,18 @@ describe("DashboardPage", () => {
 
     expect(await screen.findAllByText("1,240")).toHaveLength(2);
     expect(screen.getByText("10")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Held dispatches/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Held mailouts/ })).toHaveAttribute(
       "href",
-      "/dispatches?state=held",
+      "/mailouts?state=held",
     );
-    expect(screen.getByRole("link", { name: /Open dispatches/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Open mailouts/ })).toHaveAttribute(
       "href",
-      "/dispatches?state=open",
+      "/mailouts?state=open",
     );
     expect(await screen.findByRole("link", { name: "1 app" })).toHaveAttribute("href", "/apps");
     expect(screen.getByRole("link", { name: "Acme live" })).toHaveAttribute(
       "href",
-      "/dispatches?app=acme-live",
+      "/mailouts?app=acme-live",
     );
     expect(await screen.findByRole("link", { name: "mailgun" })).toHaveAttribute(
       "href",
@@ -149,12 +149,12 @@ describe("DashboardPage", () => {
     expect(flow).toHaveTextContent(/Last message sent 2026-12-10 \d\d:55 .*\(/);
     expect(flow).toHaveTextContent("Behind after 5 min");
 
-    // Held dispatches do not make the flow behind, and are still pointed at.
+    // Held mailouts do not make the flow behind, and are still pointed at.
     expect(screen.getByRole("link", { name: "2 held" })).toHaveAttribute(
       "href",
-      "/dispatches?state=held",
+      "/mailouts?state=held",
     );
-    expect(screen.queryByRole("link", { name: "Review held dispatches" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review held mailouts" })).toBeNull();
   });
 
   it("says how long a message has been due once the mail is behind", async () => {
@@ -164,13 +164,11 @@ describe("DashboardPage", () => {
     const flow = await screen.findByRole("region", { name: "Mail flow" });
     expect(flow).toHaveTextContent("Behind");
     expect(flow).toHaveTextContent("A message has been due for 2 h 14 min and has not been sent");
-    expect(flow).toHaveTextContent(
-      "2 dispatches held and 10 messages failed in the last 24 hours.",
-    );
+    expect(flow).toHaveTextContent("2 mailouts held and 10 messages failed in the last 24 hours.");
     expect(flow).toHaveTextContent("Behind: over 5 min");
-    expect(screen.getByRole("link", { name: "Review held dispatches" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Review held mailouts" })).toHaveAttribute(
       "href",
-      "/dispatches?state=held",
+      "/mailouts?state=held",
     );
   });
 
@@ -199,7 +197,7 @@ describe("DashboardPage", () => {
       await screen.findByText("No mail was submitted in the last 24 hours"),
     ).toBeInTheDocument();
     expect(screen.getByText("Pick a longer period to see earlier mail.")).toBeInTheDocument();
-    expect(screen.queryByText("Dispatches")).toBeNull();
+    expect(screen.queryByText("Mailouts")).toBeNull();
     expect(screen.queryByText("By app")).toBeNull();
   });
 });

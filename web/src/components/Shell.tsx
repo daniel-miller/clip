@@ -34,8 +34,8 @@ const pages = [
     end: true,
   },
   {
-    to: "/dispatches",
-    label: "Dispatches",
+    to: "/mailouts",
+    label: "Mailouts",
     icon: "fa-sharp fa-regular fa-paper-plane",
     end: false,
   },

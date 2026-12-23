@@ -103,7 +103,7 @@ describe("DispatchesPage", () => {
 
   it("chips each filter in the address, and asks for the first page of 25", async () => {
     const asked = serve();
-    show("/dispatches?state=held&app=mailer");
+    show("/mailouts?state=held&app=mailer");
 
     expect(await screen.findByRole("button", { name: /Held/ })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Mailer/ })).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("DispatchesPage", () => {
   it("still reads the app filter from an address saved under its old name, and clears it", async () => {
     const user = userEvent.setup();
     const asked = serve();
-    show("/dispatches?client=mailer");
+    show("/mailouts?client=mailer");
 
     await user.click(await screen.findByRole("button", { name: /Mailer/ }));
 
@@ -128,7 +128,7 @@ describe("DispatchesPage", () => {
   it("removes one filter with its chip and leaves the other", async () => {
     const user = userEvent.setup();
     serve();
-    show("/dispatches?state=held&app=mailer&page=3");
+    show("/mailouts?state=held&app=mailer&page=3");
 
     await user.click(await screen.findByRole("button", { name: /Held/ }));
 
@@ -141,7 +141,7 @@ describe("DispatchesPage", () => {
   it("clears every filter at once", async () => {
     const user = userEvent.setup();
     serve();
-    show("/dispatches?state=held&app=mailer&search=invoice");
+    show("/mailouts?state=held&app=mailer&search=invoice");
 
     await user.click(await screen.findByRole("button", { name: "Clear all" }));
 
@@ -151,9 +151,9 @@ describe("DispatchesPage", () => {
 
   it("says a filtered empty list is filtered, and offers the way back", async () => {
     serve();
-    show("/dispatches?state=held");
+    show("/mailouts?state=held");
 
-    expect(await screen.findByText("No dispatch matches these filters")).toBeInTheDocument();
+    expect(await screen.findByText("No mailout matches these filters")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Clear all" })).toHaveLength(2);
   });
 });

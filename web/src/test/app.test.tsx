@@ -23,12 +23,12 @@ describe("withQuery", () => {
 describe("problemMessage", () => {
   it("prefers the detail the API gave over the status text", () => {
     const err = new ApiError(404, "Not Found", {
-      title: "No such dispatch",
+      title: "No such mailout",
       detail: "It is gone.",
     });
     expect(problemMessage(err)).toBe("It is gone.");
-    expect(problemMessage(new ApiError(404, "Not Found", { title: "No such dispatch" }))).toBe(
-      "No such dispatch",
+    expect(problemMessage(new ApiError(404, "Not Found", { title: "No such mailout" }))).toBe(
+      "No such mailout",
     );
     expect(problemMessage(new ApiError(500, "Internal Server Error"))).toBe(
       "Internal Server Error",

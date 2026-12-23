@@ -140,7 +140,7 @@ describe("EventsPage", () => {
     expect(screen.queryByRole("link", { name: "reader@example.org" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "December mailout" })).toHaveAttribute(
       "href",
-      "/dispatches/33333333-3333-3333-3333-333333333333",
+      "/mailouts/33333333-3333-3333-3333-333333333333",
     );
     expect(screen.getByText("Not sent through this Clip")).toBeInTheDocument();
 
@@ -188,7 +188,7 @@ describe("EventsPage", () => {
     expect(screen.getByText(/"event": "failed"/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "December mailout" })).toHaveAttribute(
       "href",
-      "/dispatches/33333333-3333-3333-3333-333333333333",
+      "/mailouts/33333333-3333-3333-3333-333333333333",
     );
     expect(screen.getByRole("link", { name: "Events" })).toHaveAttribute("href", "/events");
   });

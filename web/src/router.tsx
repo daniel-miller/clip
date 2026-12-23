@@ -26,8 +26,8 @@ export const router = createBrowserRouter([
         errorElement: <RouteError />,
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: "dispatches", element: <DispatchesPage /> },
-          { path: "dispatches/:dispatchId", element: <DispatchPage /> },
+          { path: "mailouts", element: <DispatchesPage /> },
+          { path: "mailouts/:dispatchId", element: <DispatchPage /> },
           { path: "events", element: <EventsPage /> },
           { path: "events/:eventId", element: <EventPage /> },
           { path: "shredded", element: <ShreddedPage /> },
@@ -38,6 +38,15 @@ export const router = createBrowserRouter([
           {
             path: "clients/:handle",
             loader: ({ params }) => redirect(`/apps/${encodeURIComponent(params.handle ?? "")}`),
+          },
+          {
+            path: "dispatches",
+            loader: ({ request }) => redirect(`/mailouts${new URL(request.url).search}`),
+          },
+          {
+            path: "dispatches/:dispatchId",
+            loader: ({ params }) =>
+              redirect(`/mailouts/${encodeURIComponent(params.dispatchId ?? "")}`),
           },
           { path: "couriers", element: <CouriersPage /> },
           { path: "about", element: <SystemPage /> },

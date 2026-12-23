@@ -32,7 +32,7 @@ const windows = [
 
 const COLUMNS: GridColumn[] = [
   { key: "client", label: "App" },
-  { key: "dispatches", label: "Dispatches", align: "end", width: "120px" },
+  { key: "dispatches", label: "Mailouts", align: "end", width: "120px" },
   { key: "messages", label: "Messages", align: "end", width: "120px" },
   { key: "outcomes", label: "Delivery status", width: "300px" },
   { key: "last", label: "Last submitted", width: "200px" },
@@ -96,7 +96,7 @@ function FlowCard({
   const { waiting, held } = dashboard;
 
   const troubles = [
-    held > 0 && `${plural(held, "dispatch", "dispatches")} held`,
+    held > 0 && `${plural(held, "mailout", "mailouts")} held`,
     failed > 0 && `${plural(failed, "message", "messages")} failed in the last ${span}`,
   ].filter(Boolean);
 
@@ -136,11 +136,11 @@ function FlowCard({
         {held > 0 &&
           (flow.behind ? (
             <Button asChild variant="outline" size="sm">
-              <Link to="/dispatches?state=held">Review held dispatches</Link>
+              <Link to="/mailouts?state=held">Review held mailouts</Link>
             </Button>
           ) : (
             <Link
-              to="/dispatches?state=held"
+              to="/mailouts?state=held"
               className="focus-visible:ring-primary rounded-badge focus-visible:ring-2 focus-visible:outline-none"
             >
               <Badge variant="warning" className="gap-1.5 hover:underline">
@@ -159,22 +159,22 @@ function FlowCard({
             label="Waiting to send"
             value={waiting}
             note="Messages"
-            to="/dispatches?state=ready"
-            hint="Messages in sealed dispatches not yet handed to the courier, including any scheduled for later"
+            to="/mailouts?state=ready"
+            hint="Messages in sealed mailouts not yet handed to the courier, including any scheduled for later"
           />
           <StatCell
-            label="Held dispatches"
+            label="Held mailouts"
             value={held}
             note={held > 0 ? "Paused, needs review" : "None paused"}
-            to="/dispatches?state=held"
+            to="/mailouts?state=held"
             hint={stateText.held.meaning}
             tone="warning"
           />
           <StatCell
-            label="Open dispatches"
+            label="Open mailouts"
             value={dashboard.open}
             note="Still being filled"
-            to="/dispatches?state=open"
+            to="/mailouts?state=open"
             hint={stateText.open.meaning}
           />
           <StatCell
@@ -224,7 +224,7 @@ function Pipeline({ dashboard }: { dashboard: Dashboard }) {
       label: "Failed or rejected",
       value: failed,
       swatch: "bg-danger",
-      hint: "They bounced, or the courier refused them. Open a dispatch to send its failed messages again.",
+      hint: "They bounced, or the courier refused them. Open a mailout to send its failed messages again.",
       tone: "danger" as const,
     },
     {
@@ -262,9 +262,9 @@ function Pipeline({ dashboard }: { dashboard: Dashboard }) {
     <div className="p-4">
       <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
         <StatCell
-          label="Dispatches"
+          label="Mailouts"
           value={dashboard.dispatches}
-          to="/dispatches"
+          to="/mailouts"
           size="lg"
           className="min-w-36 overflow-hidden rounded-lg"
         />
@@ -316,7 +316,7 @@ function ClientsTable({ dashboard }: { dashboard: Dashboard }) {
             <GridRow key={client.handle}>
               <div className="min-w-0">
                 <Link
-                  to={`/dispatches?app=${encodeURIComponent(client.handle)}`}
+                  to={`/mailouts?app=${encodeURIComponent(client.handle)}`}
                   className="text-link block truncate font-medium hover:underline"
                 >
                   {client.name}
@@ -412,7 +412,7 @@ export function DashboardPage() {
         }
         restricted={[
           "An operator sees every app's mail.",
-          "Clip delivers what apps hand over. An app's own records, such as a dispatch waiting for approval, stay with that app.",
+          "Clip delivers what apps hand over. An app's own records, such as a mailout waiting for approval, stay with that app.",
         ]}
       />
 

@@ -183,7 +183,7 @@ function CourierCard({ couriers: c }: { couriers: Couriers }) {
         c.retainDays > 0 ? (
           <>
             {plural(c.retainDays, "day", "days")}
-            <Sub>After a dispatch finishes</Sub>
+            <Sub>After a mailout finishes</Sub>
           </>
         ) : (
           "Ever"
@@ -282,7 +282,7 @@ function AllowedCard({ couriers: c }: { couriers: Couriers }) {
         <>
           <p className="text-muted-foreground mt-2 text-sm">
             Mail is delivered only to these addresses and domains. Mail to anyone else is shredded,
-            except a dispatch of one message whose app and tag are listed below.
+            except a mailout of one message whose app and tag are listed below.
           </p>
           <h3
             id="delivered-to"

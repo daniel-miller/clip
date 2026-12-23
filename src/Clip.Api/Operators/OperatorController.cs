@@ -453,7 +453,7 @@ public sealed partial class OperatorController(
         if (malformed is not null)
             return Invalid(
                 "That tag cannot be used.",
-                $"A tag is the one the app puts on its dispatch, on one line, at most {MaxTag} characters.");
+                $"A tag is the one the app puts on its mailout, on one line, at most {MaxTag} characters.");
 
         var before = (await always.InForceAsync(client.Handle, cancellationToken)).Select(x => x.Tag).ToList();
 
@@ -664,7 +664,7 @@ public sealed partial class OperatorController(
             return NoSuchDispatch();
 
         if (change.Outcome == ChangeOutcome.Refused)
-            return Refused("The dispatch cannot be sent again.", change.Reason);
+            return Refused("The mailout cannot be sent again.", change.Reason);
 
         if (change.Retried > 0)
         {
@@ -719,7 +719,7 @@ public sealed partial class OperatorController(
             return NoSuchDispatch();
 
         if (change.Outcome == ChangeOutcome.Refused)
-            return Refused("The dispatch cannot be changed.", change.Reason);
+            return Refused("The mailout cannot be changed.", change.Reason);
 
         if (change.Outcome == ChangeOutcome.Changed)
             logger.LogInformation(
@@ -771,7 +771,7 @@ public sealed partial class OperatorController(
         statusCode: StatusCodes.Status404NotFound);
 
     private ObjectResult NoSuchDispatch() => Problem(
-        title: "No such dispatch",
+        title: "No such mailout",
         statusCode: StatusCodes.Status404NotFound);
 
     private ObjectResult NoSuchDelivery() => Problem(

@@ -186,7 +186,7 @@ describe("AllowListPanel", () => {
     expect(screen.getByRole("link", { name: "mailer" })).toHaveAttribute("href", "/apps/mailer");
     expect(screen.getByText(/added by ben@example.org on 2026-12-21/)).toBeInTheDocument();
     expect(screen.getByText("A message to anyone else")).toBeInTheDocument();
-    expect(screen.getByText(/A dispatch of more than one message/)).toBeInTheDocument();
+    expect(screen.getByText(/A mailout of more than one message/)).toBeInTheDocument();
   });
 
   it("says every message is shredded while the shredder carries the mail", async () => {

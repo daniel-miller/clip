@@ -162,13 +162,13 @@ function Outcomes({ couriers: c }: { couriers: Couriers }) {
           <Kind title="A message to one of these addresses or domains">
             <Entries values={c.allowedRecipients} />
           </Kind>
-          <Kind title="A dispatch of one message, to anyone, from an app with one of these tags">
+          <Kind title="A mailout of one message, to anyone, from an app with one of these tags">
             <Rules rules={c.alwaysDeliver} />
           </Kind>
         </Column>
         <Column tone="destructive" label="Shredded">
           <Kind title="A message to anyone else" />
-          <Kind title="A dispatch of more than one message, even with an always-delivered tag, to anyone not listed" />
+          <Kind title="A mailout of more than one message, even with an always-delivered tag, to anyone not listed" />
           <Kind title="Any cc or bcc not listed, taken off a message that is delivered" />
         </Column>
       </div>

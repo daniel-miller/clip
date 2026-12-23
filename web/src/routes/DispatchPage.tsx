@@ -314,15 +314,15 @@ export function DispatchPage() {
       <PageContainer width="full" className="max-w-[1100px]">
         {isNotFound(dispatch.error) ? (
           <RecordNotFound
-            title="Dispatch not found"
-            back={<BackLink to="/dispatches">Dispatches</BackLink>}
+            title="Mailout not found"
+            back={<BackLink to="/mailouts">Mailouts</BackLink>}
           >
-            No dispatch has the id <span className="font-mono">{dispatchId}</span>.
+            No mailout has the id <span className="font-mono">{dispatchId}</span>.
           </RecordNotFound>
         ) : (
           <PageFailed
-            title="Couldn't load the dispatch"
-            back={<BackLink to="/dispatches">Dispatches</BackLink>}
+            title="Couldn't load the mailout"
+            back={<BackLink to="/mailouts">Mailouts</BackLink>}
             error={dispatch.error}
             onRetry={() => void dispatch.refetch()}
           />
@@ -335,7 +335,7 @@ export function DispatchPage() {
   return (
     <PageContainer width="full" className="max-w-[1100px]">
       <div className="space-y-1.5">
-        <BackLink to="/dispatches">Dispatches</BackLink>
+        <BackLink to="/mailouts">Mailouts</BackLink>
         <PageHeader
           title={
             <span className="flex flex-wrap items-center gap-2">
@@ -399,7 +399,7 @@ export function DispatchPage() {
 
       <SystemIdentifiers
         ids={[
-          { label: "Dispatch", value: d.dispatchId },
+          { label: "Mailout", value: d.dispatchId },
           { label: "App", value: d.clientHandle },
         ]}
       />

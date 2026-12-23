@@ -224,7 +224,7 @@ export function ShreddedPage() {
       ? `${items.length.toLocaleString()} of ${plural(all.length, "message", "messages")}`
       : messages
     : [
-        ...(dispatches > 0 ? [plural(dispatches, "dispatch", "dispatches")] : []),
+        ...(dispatches > 0 ? [plural(dispatches, "mailout", "mailouts")] : []),
         picking ? `${messages} of ${all.length.toLocaleString()}` : messages,
       ].join(", ");
 
@@ -346,7 +346,7 @@ export function ShreddedPage() {
               segments={[
                 {
                   value: "dispatches",
-                  label: "By dispatch",
+                  label: "By mailout",
                   unavailable: search.trim() ? "A search shows each message it finds" : undefined,
                 },
                 { value: "messages", label: "Each message" },

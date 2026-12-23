@@ -180,10 +180,10 @@ export function ClientPage() {
                 }
               : { label: "Key last used", value: <Absent>never</Absent> },
             {
-              label: "Dispatches",
+              label: "Mailouts",
               value: (
                 <Link
-                  to={`/dispatches?app=${encodeURIComponent(client.handle)}`}
+                  to={`/mailouts?app=${encodeURIComponent(client.handle)}`}
                   className="text-link hover:underline"
                 >
                   {count(client.dispatches)}
