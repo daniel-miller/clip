@@ -51,8 +51,6 @@ describe("DispatchesPage", () => {
   const session: Session = {
     email: "ana@example.org",
     company: "acme",
-    role: "operator",
-    clients: [],
     isOperator: true,
     environment: "Local",
   };

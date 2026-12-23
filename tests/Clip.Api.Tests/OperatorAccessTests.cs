@@ -15,26 +15,23 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Clip.Api.Tests;
 
 /// <summary>
-/// Two companies signing in, and what a manager is kept to: the real endpoints and reader
-/// against a real database, with the brokers stood in for. Each test is a no-op on a machine
-/// without Postgres.
+/// What being on the list of operators opens, across two clients, and what being off it does
+/// not: the real endpoints and reader against a real database, with the broker stood in for.
+/// Each test is a no-op on a machine without Postgres.
 /// </summary>
-/// <remarks>
-/// Ana is an operator, listed under acme. Ben manages the mailer client, listed under globex.
-/// </remarks>
-public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
+/// <remarks>Ana and Ben are both operators. The stranger signs in and is on no list.</remarks>
+public sealed class OperatorAccessTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
 {
     private const string LearningPrefix = "9f8e7d6c5b4a";
 
     private static readonly string LearningKey = $"clip_local_{LearningPrefix}_{TestClients.Secret}";
 
     private readonly DispatchDatabase _database;
-    private readonly OperatorSettings _operators = OperatorSessionTests.TwoCompanies();
+    private readonly OperatorSettings _operators = OperatorSessionTests.OneCompany();
     private readonly CourierSettings _couriers = new();
-    private readonly FakeTicketRedeemer _broker = new();
     private readonly WebApplicationFactory<Program>? _app;
 
-    public ManagerAccessTests(ClipApiFactory factory, DispatchDatabase database)
+    public OperatorAccessTests(ClipApiFactory factory, DispatchDatabase database)
     {
         _database = database;
         if (database.DataSource is null) return;
@@ -57,231 +54,144 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
             services.AddSingleton(new WorkerSettings { BatchSize = 10, Concurrency = 2, ImmediateMax = 0 });
             services.AddSingleton(_operators);
             services.AddSingleton(_couriers);
-            services.AddSingleton<ITicketRedeemer>(_broker);
+            services.AddSingleton<ITicketRedeemer>(new FakeTicketRedeemer());
         }));
     }
 
     private bool NoDatabase => _database.DataSource is null;
 
-    // ── Signing in with one of two companies ─────────────────────────────────
+    // ── On the list, or not ──────────────────────────────────────────────────
 
     [Fact]
-    public async Task The_sign_in_page_is_told_the_companies_by_name_and_nothing_else()
+    public async Task Everyone_on_the_list_sees_every_clients_mail_and_the_setup()
     {
         if (NoDatabase) return;
+        var mailer = await Submit(TestClients.Key, "listed", "Mailer mailout");
+        var learning = await Submit(LearningKey, "listed", "Learning notice");
 
-        var companies = await Browser().GetFromJsonAsync<List<SignInCompany>>("auth/companies");
+        foreach (var ticket in new[] { "ticket-ana", "ticket-ben" })
+        {
+            var browser = await SignedIn(ticket);
 
-        Assert.Equal(["acme", "globex"], companies!.Select(x => x.Handle));
-        Assert.Equal(["acme", "Globex Mail"], companies!.Select(x => x.Name));
+            var session = (await browser.GetFromJsonAsync<SessionResponse>("auth/session"))!;
+            Assert.True(session.IsOperator);
+            Assert.Equal("acme", session.Company);
+
+            var page = (await browser.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?pageSize=200"))!;
+            Assert.Contains(page.Items, x => x.DispatchId == mailer.DispatchId);
+            Assert.Contains(page.Items, x => x.DispatchId == learning.DispatchId);
+
+            var only = (await browser.GetFromJsonAsync<OperatorDispatchPage>(
+                "operator/dispatches?client=learning&pageSize=200"))!;
+            Assert.Contains(only.Items, x => x.DispatchId == learning.DispatchId);
+            Assert.All(only.Items, x => Assert.Equal("learning", x.ClientHandle));
+
+            var dashboard = (await browser.GetFromJsonAsync<OperatorDashboard>("operator/dashboard"))!;
+            Assert.Contains(dashboard.Clients, x => x.Handle == "mailer");
+            Assert.Contains(dashboard.Clients, x => x.Handle == "learning");
+            Assert.Equal(dashboard.Clients.Sum(x => x.Dispatches), dashboard.Dispatches);
+            Assert.Equal(dashboard.Clients.Sum(x => x.Messages), dashboard.Messages);
+
+            var clients = (await browser.GetFromJsonAsync<List<OperatorClient>>("operator/clients"))!;
+            Assert.Contains(clients, x => x.Handle == "mailer");
+            Assert.Contains(clients, x => x.Handle == "learning");
+
+            foreach (var path in Pages(mailer.DispatchId, await FirstDelivery(mailer.DispatchId)))
+                Assert.Equal((path, HttpStatusCode.OK), (path, (await browser.GetAsync(path)).StatusCode));
+        }
     }
 
     [Fact]
-    public async Task Signing_in_goes_to_the_broker_of_the_company_chosen()
+    public async Task Someone_who_is_not_on_the_list_reads_and_changes_nothing()
     {
         if (NoDatabase) return;
-        var browser = Browser();
+        var dispatch = await Submit(TestClients.Key, "hidden", "Mailer mailout");
+        var delivery = await FirstDelivery(dispatch.DispatchId);
+        var stranger = await SignedIn("ticket-stranger");
 
-        var response = await browser.GetAsync("auth/sign-in?company=globex");
-
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(
-            "https://sso.example.org/saml/globex/login?return="
-            + Uri.EscapeDataString("https://clip.example.org/api/auth/ticket/globex"),
-            response.Headers.Location!.OriginalString);
-
-        // With two to choose from, none is assumed.
-        Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("auth/sign-in")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("auth/sign-in?company=nowhere")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Each_host_offers_the_company_whose_people_come_back_to_it()
-    {
-        if (NoDatabase) return;
-        _operators.Companies["globex"].Broker.ReturnUrl = "https://clip.example.com/api/auth/ticket";
-        var browser = Browser();
-
-        Assert.Equal(["acme"], (await CompaniesAt(browser, "clip.example.org")).Select(x => x.Handle));
-        Assert.Equal(["globex"], (await CompaniesAt(browser, "clip.example.com")).Select(x => x.Handle));
-
-        // A page with one company sends none, and that one is meant.
-        var request = new HttpRequestMessage(HttpMethod.Get, "auth/sign-in");
-        request.Headers.Host = "clip.example.com";
-        var response = await browser.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.StartsWith(
-            "https://sso.example.org/saml/globex/login?", response.Headers.Location!.OriginalString);
-    }
-
-    [Fact]
-    public async Task A_ticket_is_redeemed_with_the_broker_of_the_company_in_its_path()
-    {
-        if (NoDatabase) return;
-        var browser = Browser();
-
-        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("auth/ticket/globex?ticket=ticket-ben")).StatusCode);
-        Assert.Equal(["globex"], _broker.Asked);
-
-        var session = await browser.GetFromJsonAsync<SessionResponse>("auth/session");
-        Assert.Equal("ben@example.org", session!.Email);
-        Assert.Equal("globex", session.Company);
-        Assert.Equal("manager", session.Role);
-        Assert.Equal(["mailer"], session.Clients);
+        // Told who they are, and that they have no access.
+        var session = (await stranger.GetFromJsonAsync<SessionResponse>("auth/session"))!;
+        Assert.Equal("stranger@example.org", session.Email);
         Assert.False(session.IsOperator);
 
-        // No company is configured the older way here, and none is called nowhere.
-        Assert.Equal(HttpStatusCode.NotFound, (await Browser().GetAsync("auth/ticket?ticket=ticket-ben")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Browser().GetAsync("auth/ticket/nowhere?ticket=ticket-ben")).StatusCode);
-    }
+        foreach (var path in Pages(dispatch.DispatchId, delivery))
+            Assert.Equal((path, HttpStatusCode.Forbidden), (path, (await stranger.GetAsync(path)).StatusCode));
 
-    [Fact]
-    public async Task One_companys_identity_provider_cannot_vouch_for_anothers_operator()
-    {
-        if (NoDatabase) return;
+        string[] actions =
+        [
+            .. new[] { "hold", "release", "cancel", "retry" }.Select(x => $"operator/dispatches/{dispatch.DispatchId}/{x}"),
+            .. new[] { "cancel", "retry" }.Select(x => $"operator/deliveries/{delivery}/{x}")
+        ];
 
-        // Ana is an operator under acme. Globex's provider says it has signed her in.
-        var browser = await SignedIn("globex", "ticket-ana");
+        foreach (var path in actions)
+            Assert.Equal((path, HttpStatusCode.Forbidden), (path, (await Act(stranger, path)).StatusCode));
 
-        var session = await browser.GetFromJsonAsync<SessionResponse>("auth/session");
-        Assert.Equal("ana@example.org", session!.Email);
-        Assert.Equal("none", session.Role);
-
-        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/dispatches")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/clients")).StatusCode);
-    }
-
-    // ── What a manager is kept to ────────────────────────────────────────────
-
-    [Fact]
-    public async Task A_manager_lists_only_the_dispatches_of_the_clients_they_manage()
-    {
-        if (NoDatabase) return;
-        var mine = await Submit(TestClients.Key, "listed", "Mailer mailout");
-        var theirs = await Submit(LearningKey, "listed", "Learning notice");
-
-        var ben = await SignedIn("globex", "ticket-ben");
-
-        var page = await ben.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?pageSize=200");
-        Assert.Contains(page!.Items, x => x.DispatchId == mine.DispatchId);
-        Assert.DoesNotContain(page.Items, x => x.DispatchId == theirs.DispatchId);
-        Assert.All(page.Items, x => Assert.Equal("mailer", x.ClientHandle));
-
-        // Asking for the other client by name finds nothing, not everything.
-        var asked = await ben.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?client=learning");
-        Assert.Empty(asked!.Items);
-
-        // The total is counted within the same limits, so it gives away nothing about the rest.
-        Assert.Equal(0, asked.Total);
-        Assert.Equal(page.Items.Count, page.Total);
-
-        var ana = await SignedIn("acme", "ticket-ana");
-        var all = await ana.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?pageSize=200");
-        Assert.Contains(all!.Items, x => x.DispatchId == mine.DispatchId);
-        Assert.Contains(all.Items, x => x.DispatchId == theirs.DispatchId);
-    }
-
-    [Fact]
-    public async Task A_manager_s_dashboard_counts_only_the_mail_of_the_clients_they_manage()
-    {
-        if (NoDatabase) return;
-        await Submit(TestClients.Key, "dashboard", "Mailer mailout");
-        await Submit(LearningKey, "dashboard", "Learning notice");
-
-        var ben = await SignedIn("globex", "ticket-ben");
-        var managed = await ben.GetFromJsonAsync<OperatorDashboard>("operator/dashboard");
-
-        var client = Assert.Single(managed!.Clients);
-        Assert.Equal("mailer", client.Handle);
-
-        // Every total is the managed client's alone, so none of them gives away the other's mail.
-        Assert.Equal(client.Dispatches, managed.Dispatches);
-        Assert.Equal(client.Messages, managed.Messages);
-
-        var ana = await SignedIn("acme", "ticket-ana");
-        var all = await ana.GetFromJsonAsync<OperatorDashboard>("operator/dashboard");
-        Assert.Contains(all!.Clients, x => x.Handle == "learning");
-        Assert.True(all.Dispatches > managed.Dispatches);
-    }
-
-    [Fact]
-    public async Task Another_clients_dispatch_does_not_exist_as_far_as_a_manager_can_tell()
-    {
-        if (NoDatabase) return;
-        var theirs = await Submit(LearningKey, "hidden", "Learning notice");
-        var delivery = await FirstDelivery(theirs.DispatchId);
-
-        var ben = await SignedIn("globex", "ticket-ben");
-        var dispatch = $"operator/dispatches/{theirs.DispatchId}";
-
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync(dispatch)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"{dispatch}/deliveries")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/deliveries/{delivery}/message")).StatusCode);
-        Assert.Empty((await ben.GetFromJsonAsync<List<OperatorEvent>>($"operator/deliveries/{delivery}/events"))!);
-
-        foreach (var action in new[] { "hold", "release", "cancel", "retry" })
-            Assert.Equal(HttpStatusCode.NotFound, (await Act(ben, $"{dispatch}/{action}")).StatusCode);
-
-        foreach (var action in new[] { "cancel", "retry" })
-            Assert.Equal(
-                HttpStatusCode.NotFound, (await Act(ben, $"operator/deliveries/{delivery}/{action}")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await Put(stranger, "operator/clients/learning", new { name = "Mine", domains = Array.Empty<string>() })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await Put(stranger, "operator/clients/learning/always-deliver", new { tags = new[] { "any" } })).StatusCode);
 
         // And nothing was changed by the asking.
-        var ana = await SignedIn("acme", "ticket-ana");
-        var still = await ana.GetFromJsonAsync<OperatorDispatch>(dispatch);
-        Assert.Equal(DispatchState.Ready, still!.State);
+        var ana = await SignedIn("ticket-ana");
+        var still = (await ana.GetFromJsonAsync<OperatorDispatch>($"operator/dispatches/{dispatch.DispatchId}"))!;
+        Assert.Equal(DispatchState.Ready, still.State);
         Assert.Equal(new Dictionary<string, int> { ["pending"] = 2 }, still.Deliveries);
+        Assert.Equal("Learning", (await Client(ana, "learning")).Name);
     }
 
     [Fact]
-    public async Task A_manager_reads_holds_releases_and_cancels_their_own_clients_dispatch()
+    public async Task A_session_another_company_vouched_for_opens_nothing()
     {
         if (NoDatabase) return;
-        var mine = await Submit(TestClients.Key, "acted", "Mailer mailout");
-        var delivery = await FirstDelivery(mine.DispatchId);
 
-        var ben = await SignedIn("globex", "ticket-ben");
-        var dispatch = $"operator/dispatches/{mine.DispatchId}";
+        // Correctly signed, for an address on the list, by a company this deployment has not got.
+        var browser = _app!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var token = OperatorSession.Create(
+            "globex", "ana@example.org", new TestClock().GetUtcNow().AddHours(3), _operators.SessionSecret);
+        browser.DefaultRequestHeaders.Add("Cookie", $"{OperatorSession.CookieName}={token}");
 
-        Assert.Equal("Mailer mailout", (await ben.GetFromJsonAsync<OperatorDispatch>(dispatch))!.Label);
-        Assert.Equal(2, (await ben.GetFromJsonAsync<OperatorDeliveryPage>($"{dispatch}/deliveries"))!.Items.Count);
-        Assert.Equal(HttpStatusCode.OK, (await ben.GetAsync($"operator/deliveries/{delivery}/message")).StatusCode);
-
-        Assert.Equal(DispatchState.Held, (await Changed(ben, $"{dispatch}/hold")).State);
-        Assert.Equal(DispatchState.Ready, (await Changed(ben, $"{dispatch}/release")).State);
-
-        Assert.Equal(HttpStatusCode.OK, (await Act(ben, $"operator/deliveries/{delivery}/cancel")).StatusCode);
-
-        var cancelled = await Changed(ben, $"{dispatch}/cancel");
-        Assert.Equal(DispatchState.Cancelled, cancelled.State);
-        Assert.Equal(new Dictionary<string, int> { ["cancelled"] = 2 }, cancelled.Deliveries);
+        var session = (await browser.GetFromJsonAsync<SessionResponse>("auth/session"))!;
+        Assert.Equal("ana@example.org", session.Email);
+        Assert.False(session.IsOperator);
+        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/dispatches")).StatusCode);
     }
 
     [Fact]
-    public async Task A_manager_sees_their_own_client_and_none_of_the_setup()
+    public async Task A_workstations_own_sign_in_is_an_operator()
     {
         if (NoDatabase) return;
-        var ben = await SignedIn("globex", "ticket-ben");
+        _operators.DevOperator = "dev@localhost";
 
-        var clients = await ben.GetFromJsonAsync<List<OperatorClient>>("operator/clients");
-        Assert.Equal("mailer", Assert.Single(clients!).Handle);
+        var dev = Browser();
+        Assert.Equal(HttpStatusCode.Redirect, (await dev.GetAsync("auth/sign-in")).StatusCode);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await ben.GetAsync("operator/couriers")).StatusCode);
+        var session = (await dev.GetFromJsonAsync<SessionResponse>("auth/session"))!;
+        Assert.Equal("dev@localhost", session.Email);
+        Assert.Empty(session.Company);
+        Assert.True(session.IsOperator);
+        Assert.Equal(HttpStatusCode.OK, (await dev.GetAsync("operator/clients")).StatusCode);
+    }
 
-        var ana = await SignedIn("acme", "ticket-ana");
-        Assert.True((await ana.GetFromJsonAsync<List<OperatorClient>>("operator/clients"))!.Count >= 2);
-        Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync("operator/couriers")).StatusCode);
+    [Fact]
+    public async Task Without_a_broker_nobody_signs_in()
+    {
+        if (NoDatabase) return;
+        _operators.Broker = new BrokerSettings();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Browser().GetAsync("auth/sign-in")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Browser().GetAsync("auth/ticket?ticket=ticket-ana")).StatusCode);
     }
 
     // ── Editing a client ─────────────────────────────────────────────────────
 
     [Fact]
-    public async Task A_manager_renames_their_own_client_and_takes_a_domain_away()
+    public async Task An_operator_renames_a_client_and_takes_a_domain_away()
     {
         if (NoDatabase) return;
         var handle = await Scratch("mg.example.org", "mail.example.org");
-        var ben = await SignedIn("globex", "ticket-ben");
+        var ben = await SignedIn("ticket-ben");
         var path = $"operator/clients/{handle}";
 
         var response = await Put(ben, path, new { name = "  Renamed  ", domains = new[] { "MG.example.org" } });
@@ -292,14 +202,6 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Equal(handle, edited.Handle);
         Assert.Equal(["mg.example.org"], edited.Domains);
 
-        // The handle and a new domain are an operator's to give, and asking changes nothing.
-        Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await Put(ben, path, new { name = "Renamed", handle = $"{handle}-2", domains = new[] { "mg.example.org" } })).StatusCode);
-        Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await Put(ben, path, new { name = "Again", domains = new[] { "mg.example.org", "other.example.org" } })).StatusCode);
-
         Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { name = " ", domains = new[] { "mg.example.org" } })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { name = "No domains said" })).StatusCode);
 
@@ -309,26 +211,12 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     }
 
     [Fact]
-    public async Task A_manager_cannot_edit_a_client_they_do_not_manage()
-    {
-        if (NoDatabase) return;
-        var ben = await SignedIn("globex", "ticket-ben");
-
-        var response = await Put(ben, "operator/clients/learning", new { name = "Mine now", domains = Array.Empty<string>() });
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-
-        var ana = await SignedIn("acme", "ticket-ana");
-        var learning = Assert.Single((await ana.GetFromJsonAsync<List<OperatorClient>>("operator/clients"))!, x => x.Handle == "learning");
-        Assert.Equal("Learning", learning.Name);
-    }
-
-    [Fact]
     public async Task An_operator_changes_a_clients_handle_and_gives_it_domains()
     {
         if (NoDatabase) return;
         var handle = await Scratch("mg.example.org");
         var renamed = $"{handle}-renamed";
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         var response = await Put(
             ana, $"operator/clients/{handle}",
@@ -359,7 +247,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     public async Task An_edit_that_did_not_come_from_the_web_app_is_refused()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         var response = await ana.PutAsJsonAsync("operator/clients/learning", new { name = "Forged", domains = Array.Empty<string>() });
 
@@ -369,7 +257,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     // ── Always-delivered tags ────────────────────────────────────────────────
 
     [Fact]
-    public async Task A_manager_adds_a_tag_to_their_own_client_and_takes_a_default_away()
+    public async Task An_operator_adds_a_tag_to_a_client_and_takes_a_default_away()
     {
         if (NoDatabase) return;
         var handle = await Scratch();
@@ -380,7 +268,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
             new AlwaysDeliverRule { Client = handle, Tag = "password-reset" },
             new AlwaysDeliverRule { Client = handle, Tag = "email-change" }
         ];
-        var ben = await SignedIn("globex", "ticket-ben");
+        var ben = await SignedIn("ticket-ben");
         var path = $"operator/clients/{handle}/always-deliver";
 
         var defaults = (await ben.GetFromJsonAsync<ClientAlwaysDeliverResponse>(path))!;
@@ -399,8 +287,8 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
             changed.Tags.Where(x => x.ChangedBy is not null),
             x => Assert.Equal("operator/ben@example.org", x.ChangedBy));
 
-        // An operator sees the same, and the courier's rules are the ones now in force.
-        var ana = await SignedIn("acme", "ticket-ana");
+        // Another operator sees the same, and the courier's rules are the ones now in force.
+        var ana = await SignedIn("ticket-ana");
         var couriers = (await ana.GetFromJsonAsync<CouriersResponse>("operator/couriers"))!;
         Assert.Equal(
             ["magic-link", "password-reset"],
@@ -414,25 +302,11 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     }
 
     [Fact]
-    public async Task A_manager_cannot_change_the_tags_of_a_client_they_do_not_manage()
-    {
-        if (NoDatabase) return;
-        var ben = await SignedIn("globex", "ticket-ben");
-        var path = "operator/clients/learning/always-deliver";
-
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync(path)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Put(ben, path, new { tags = new[] { "anything" } })).StatusCode);
-
-        var ana = await SignedIn("acme", "ticket-ana");
-        Assert.Empty((await ana.GetFromJsonAsync<ClientAlwaysDeliverResponse>(path))!.Tags);
-    }
-
-    [Fact]
     public async Task A_tag_that_cannot_be_one_is_refused_and_so_is_a_change_from_elsewhere()
     {
         if (NoDatabase) return;
         var handle = await Scratch();
-        var ben = await SignedIn("globex", "ticket-ben");
+        var ben = await SignedIn("ticket-ben");
         var path = $"operator/clients/{handle}/always-deliver";
 
         Assert.Equal(HttpStatusCode.BadRequest, (await Put(ben, path, new { tags = new[] { " " } })).StatusCode);
@@ -448,63 +322,10 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Empty((await ben.GetFromJsonAsync<ClientAlwaysDeliverResponse>(path))!.Tags);
     }
 
-    // ── The workstation's own sign-in ────────────────────────────────────────
+    // ── Shredded mail ────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task The_dev_sign_in_becomes_a_manager_and_an_operator_again_without_a_restart()
-    {
-        if (NoDatabase) return;
-        _operators.DevOperator = "dev@localhost";
-
-        var dev = Browser();
-        Assert.Equal(HttpStatusCode.Redirect, (await dev.GetAsync("auth/sign-in")).StatusCode);
-        Assert.True((await dev.GetFromJsonAsync<SessionResponse>("auth/session"))!.IsOperator);
-
-        var view = await dev.GetFromJsonAsync<DevViewResponse>("auth/dev-view");
-        Assert.Contains("mailer", view!.Clients);
-        Assert.Contains("learning", view.Clients);
-        Assert.Empty(view.ManagerOf);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await Put(dev, "auth/dev-view", new { managerOf = new[] { "Mailer" } })).StatusCode);
-
-        var session = await dev.GetFromJsonAsync<SessionResponse>("auth/session");
-        Assert.Equal("manager", session!.Role);
-        Assert.Equal(["mailer"], session.Clients);
-        Assert.Equal("mailer", Assert.Single((await dev.GetFromJsonAsync<List<OperatorClient>>("operator/clients"))!).Handle);
-
-        // As a manager it still sees every client to choose from, and can go back.
-        Assert.Contains("learning", (await dev.GetFromJsonAsync<DevViewResponse>("auth/dev-view"))!.Clients);
-        Assert.Equal(HttpStatusCode.NoContent, (await Put(dev, "auth/dev-view", new { managerOf = Array.Empty<string>() })).StatusCode);
-        Assert.True((await dev.GetFromJsonAsync<SessionResponse>("auth/session"))!.IsOperator);
-    }
-
-    [Fact]
-    public async Task Nobody_who_signed_in_for_real_can_change_what_they_see()
-    {
-        if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
-        var ben = await SignedIn("globex", "ticket-ben");
-
-        // With no dev sign-in configured, and with one that is somebody else.
-        foreach (var devOperator in new[] { "", "dev@localhost", "ben@example.org" })
-        {
-            _operators.DevOperator = devOperator;
-
-            foreach (var browser in new[] { ana, ben })
-            {
-                Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("auth/dev-view")).StatusCode);
-                Assert.Equal(
-                    HttpStatusCode.NotFound,
-                    (await Put(browser, "auth/dev-view", new { managerOf = new[] { "learning" } })).StatusCode);
-            }
-        }
-
-        Assert.Empty(_operators.DevManagerOf);
-        Assert.Equal(["mailer"], (await ben.GetFromJsonAsync<SessionResponse>("auth/session"))!.Clients);
-    }
-
-    [Fact]
-    public async Task A_manager_sees_the_shredded_mail_of_their_own_clients_and_no_other()
+    public async Task An_operator_sees_every_shredded_message_whoevers_it_is()
     {
         if (NoDatabase) return;
         using var folder = new TemporaryFolder();
@@ -518,23 +339,17 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var test = Shred(folder, Guid.Empty);
         var orphan = Shred(folder, Guid.NewGuid());
 
-        var ben = await SignedIn("globex", "ticket-ben");
-
-        var listed = await ben.GetFromJsonAsync<ShreddedListResponse>("operator/shredded");
-        Assert.True(listed!.IsWriting);
-        Assert.Equal(mine, Assert.Single(listed.Items).Name);
-
-        Assert.Equal(HttpStatusCode.OK, (await ben.GetAsync($"operator/shredded/{mine}")).StatusCode);
-
-        foreach (var name in new[] { theirs, test, orphan, "anything.html" })
-            Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/shredded/{name}")).StatusCode);
-
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
         var all = await ana.GetFromJsonAsync<ShreddedListResponse>("operator/shredded");
+        Assert.True(all!.IsWriting);
         Assert.Equal(
             new[] { mine, theirs, test, orphan }.Order(),
-            all!.Items.Select(x => x.Name).Order());
-        Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync($"operator/shredded/{theirs}")).StatusCode);
+            all.Items.Select(x => x.Name).Order());
+
+        foreach (var name in new[] { mine, theirs, test, orphan })
+            Assert.Equal(HttpStatusCode.OK, (await ana.GetAsync($"operator/shredded/{name}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await ana.GetAsync("operator/shredded/anything.html")).StatusCode);
     }
 
     [Fact]
@@ -549,8 +364,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var theirs = await Shred(folder, await FirstDelivery((await Submit(LearningKey, "shredded", "Learning notice")).DispatchId), "prod-p1");
         var test = await Shred(folder, Guid.Empty, "dev-p1");
 
-        var ana = await SignedIn("acme", "ticket-ana");
-        var ben = await SignedIn("globex", "ticket-ben");
+        var ana = await SignedIn("ticket-ana");
 
         // Until the deployment names the parts, no filter is offered.
         Assert.Empty((await ana.GetFromJsonAsync<List<EventQueuePart>>("operator/shredded/queues"))!);
@@ -568,25 +382,6 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Equal([test], await ShreddedNames(ana, "queue1=dev&queue2=p1"));
         Assert.Equal(new[] { theirs, test }.Order(), await ShreddedNames(ana, "queue2=p1"));
         Assert.Empty(await ShreddedNames(ana, "queue1=staging"));
-
-        // A manager is offered only the values among their own, and given only their own.
-        var offered = (await ben.GetFromJsonAsync<List<EventQueuePart>>("operator/shredded/queues"))!;
-        Assert.Equal(["dev"], offered[0].Values);
-        Assert.Equal(["q1-east"], offered[1].Values);
-        Assert.Equal([mine], await ShreddedNames(ben, "queue1=dev"));
-        Assert.Empty(await ShreddedNames(ben, "queue1=prod"));
-    }
-
-    [Fact]
-    public async Task A_manager_taken_off_the_list_loses_access_at_once()
-    {
-        if (NoDatabase) return;
-        var ben = await SignedIn("globex", "ticket-ben");
-        Assert.Equal(HttpStatusCode.OK, (await ben.GetAsync("operator/dispatches")).StatusCode);
-
-        _operators.Companies["globex"].Managers["mailer"].Remove("ben@example.org");
-
-        Assert.Equal(HttpStatusCode.Forbidden, (await ben.GetAsync("operator/dispatches")).StatusCode);
     }
 
     // ── What the couriers reported ───────────────────────────────────────────
@@ -603,7 +398,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var bounced = Reported(delivery, "failed", $"reader-{mark}@example.org", "permanent", "No such user");
         var stray = Reported(null, "delivered", $"stranger-{mark}@example.org");
 
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         var all = await Events(ana, $"search={mark}");
         Assert.Equal(3, all.Total);
@@ -655,7 +450,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var queued = Reported(null, "delivered", $"a-{mark}@example.org", queue: $"prod-{mark}", credential: "key-1");
         var plain = Reported(null, "delivered", $"b-{mark}@example.org", credential: $"robot-{mark}@mg.example.org");
 
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         // Until the deployment names the variable, no event has a queue, and none is searched.
         _couriers.Mailgun.QueueVariable = string.Empty;
@@ -687,7 +482,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         var other = Reported(null, "delivered", $"c-{mark}@example.org", queue: $"dev-q{mark}-east");
         Reported(null, "delivered", $"d-{mark}@example.org");
 
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
         _couriers.Mailgun.QueueVariable = "queue-name";
 
         // Until the deployment names the parts, no filter is offered.
@@ -709,99 +504,6 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         Assert.Equal([trial, live], (await Events(ana, $"search={mark}&queue2=p{mark}")).Items.Select(x => x.EventId));
         Assert.Equal([trial], (await Events(ana, $"queue1=dev&queue2=p{mark}")).Items.Select(x => x.EventId));
         Assert.Equal(0, (await Events(ana, $"search={mark}&queue1=staging")).Total);
-
-        // A manager is told only the values among the events they may see: none of these.
-        var ben = await SignedIn("globex", "ticket-ben");
-        var theirs = (await ben.GetFromJsonAsync<List<EventQueuePart>>("operator/events/queues"))!;
-        Assert.DoesNotContain($"p{mark}", theirs[1].Values);
-    }
-
-    [Fact]
-    public async Task A_manager_sees_the_events_of_their_own_clients_mail_and_no_other()
-    {
-        if (NoDatabase) return;
-        var mark = Guid.NewGuid().ToString("N");
-        var mine = Reported(
-            await FirstDelivery((await Submit(TestClients.Key, "events", "Mailer mailout")).DispatchId),
-            "delivered", $"mine-{mark}@example.org");
-        var theirs = Reported(
-            await FirstDelivery((await Submit(LearningKey, "events", "Learning notice")).DispatchId),
-            "delivered", $"theirs-{mark}@example.org");
-        var stray = Reported(null, "delivered", $"stranger-{mark}@example.org");
-
-        var ben = await SignedIn("globex", "ticket-ben");
-
-        var page = await Events(ben, $"search={mark}");
-        Assert.Equal([mine], page.Items.Select(x => x.EventId));
-        Assert.Equal(1, page.Total);
-
-        // Asking for what is not theirs finds nothing, and counts nothing.
-        Assert.Equal(0, (await Events(ben, $"search={mark}&matched=false")).Total);
-        Assert.Equal(0, (await Events(ben, $"search={mark}&client=learning")).Total);
-
-        Assert.Equal(HttpStatusCode.OK, (await ben.GetAsync($"operator/events/{mine}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/events/{theirs}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/events/{stray}")).StatusCode);
-
-        // Nobody reads them without signing in.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Browser().GetAsync("operator/events")).StatusCode);
-    }
-
-    [Fact]
-    public async Task A_manager_sees_a_domains_other_mail_once_an_operator_opens_it()
-    {
-        if (NoDatabase) return;
-        var mark = Guid.NewGuid().ToString("N");
-        var open = $"open-{mark}.example.org";
-        var shut = $"shut-{mark}.example.org";
-        var handle = await Scratch(open, shut);
-
-        // Mail the two domains sent without Clip, and another client's own mail on the first.
-        var outside = Reported(null, "delivered", $"a-{mark}@example.org", domain: open);
-        var elsewhere = Reported(null, "delivered", $"b-{mark}@example.org", domain: shut);
-        var theirs = Reported(
-            await FirstDelivery((await Submit(LearningKey, "events", "Learning notice")).DispatchId),
-            "delivered", $"c-{mark}@example.org", domain: open);
-
-        var ben = await SignedIn("globex", "ticket-ben");
-        var ana = await SignedIn("acme", "ticket-ana");
-        var path = $"operator/clients/{handle}";
-        var domains = new[] { open, shut };
-
-        // Being let to send from a domain is not being let to read its other mail.
-        Assert.Equal(0, (await Events(ben, $"search={mark}")).Total);
-
-        // Opening it is an operator's to do.
-        Assert.Equal(
-            HttpStatusCode.Forbidden,
-            (await Put(ben, path, new { name = "Scratch", domains, outsideMailDomains = new[] { open } })).StatusCode);
-        Assert.Equal(0, (await Events(ben, $"search={mark}")).Total);
-
-        // A domain the client does not have cannot be opened, and is dropped.
-        var response = await Put(
-            ana, path, new { name = "Scratch", domains, outsideMailDomains = new[] { open, "never.example.org" } });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal([open], (await response.Content.ReadFromJsonAsync<OperatorClient>())!.OutsideMailDomains);
-
-        var page = await Events(ben, $"search={mark}");
-        Assert.Equal([outside], page.Items.Select(x => x.EventId));
-        Assert.Equal(1, page.Total);
-        Assert.Equal(1, (await Events(ben, $"search={mark}&matched=false")).Total);
-
-        // The domain left shut stays shut, and another client's delivery stays that client's.
-        Assert.Equal(HttpStatusCode.OK, (await ben.GetAsync($"operator/events/{outside}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/events/{elsewhere}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync($"operator/events/{theirs}")).StatusCode);
-
-        // An edit that says nothing of it leaves it as it is, a manager's included.
-        var renamed = await Put(ben, path, new { name = "Renamed", domains });
-        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
-        Assert.Equal([open], (await renamed.Content.ReadFromJsonAsync<OperatorClient>())!.OutsideMailDomains);
-
-        // Shut again, the mail is gone from the manager's list.
-        var closed = await Put(ana, path, new { name = "Renamed", domains, outsideMailDomains = Array.Empty<string>() });
-        Assert.Empty((await closed.Content.ReadFromJsonAsync<OperatorClient>())!.OutsideMailDomains);
-        Assert.Equal(0, (await Events(ben, $"search={mark}")).Total);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -849,19 +551,35 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     private HttpClient Browser() =>
         _app!.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
-    private static async Task<List<SignInCompany>> CompaniesAt(HttpClient browser, string host)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Get, "auth/companies");
-        request.Headers.Host = host;
-        var response = await browser.SendAsync(request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<List<SignInCompany>>())!;
-    }
+    /// <summary>Every address a page of the web app reads that answers for a dispatch just made.</summary>
+    private static string[] Pages(Guid dispatchId, Guid deliveryId) =>
+    [
+        "operator/dashboard",
+        "operator/dispatches",
+        $"operator/dispatches/{dispatchId}",
+        $"operator/dispatches/{dispatchId}/deliveries",
+        $"operator/deliveries/{deliveryId}/message",
+        $"operator/deliveries/{deliveryId}/events",
+        "operator/events",
+        "operator/events/queues",
+        "operator/shredded",
+        "operator/shredded/queues",
+        "operator/clients",
+        "operator/clients/learning/keys",
+        "operator/clients/learning/always-deliver",
+        "operator/couriers",
+        "operator/couriers/active",
+        "diagnostic/about",
+        "diagnostic/settings"
+    ];
 
-    private async Task<HttpClient> SignedIn(string company, string ticket)
+    private static async Task<OperatorClient> Client(HttpClient browser, string handle) =>
+        Assert.Single((await browser.GetFromJsonAsync<List<OperatorClient>>("operator/clients"))!, x => x.Handle == handle);
+
+    private async Task<HttpClient> SignedIn(string ticket)
     {
         var browser = Browser();
-        var response = await browser.GetAsync($"auth/ticket/{company}?ticket={ticket}");
+        var response = await browser.GetAsync($"auth/ticket?ticket={ticket}");
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         return browser;
     }
@@ -917,9 +635,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         return browser.SendAsync(request);
     }
 
-    /// <summary>
-    /// A client of the test's own, which Ben manages, so that editing it disturbs no other test.
-    /// </summary>
+    /// <summary>A client of the test's own, so that editing it disturbs no other test.</summary>
     private async Task<string> Scratch(params string[] domains)
     {
         var handle = $"scratch-{Guid.NewGuid():N}";
@@ -929,20 +645,12 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
         foreach (var domain in domains)
             admin.AddDomain(handle, domain);
 
-        _operators.Companies["globex"].Managers[handle] = ["ben@example.org"];
         return handle;
-    }
-
-    private static async Task<OperatorDispatch> Changed(HttpClient browser, string path)
-    {
-        var response = await Act(browser, path);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<OperatorDispatch>())!;
     }
 
     private async Task<Guid> FirstDelivery(Guid dispatchId)
     {
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
         var page = await ana.GetFromJsonAsync<OperatorDeliveryPage>($"operator/dispatches/{dispatchId}/deliveries");
         return page!.Items[0].DeliveryId;
     }
@@ -950,7 +658,7 @@ public sealed class ManagerAccessTests : IClassFixture<ClipApiFactory>, IClassFi
     private async Task<DispatchResponse> Submit(string key, string name, string label)
     {
         // Each call is a new dispatch, so the name gets a part of its own.
-        name = $"manager-{name}-{Guid.NewGuid():N}";
+        name = $"access-{name}-{Guid.NewGuid():N}";
 
         var request = DispatchValidatorTests.Valid(name);
         request.Label = label;

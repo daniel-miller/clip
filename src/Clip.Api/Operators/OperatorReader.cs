@@ -326,11 +326,6 @@ public sealed class OperatorClient
 
     public string[] Domains { get; set; } = [];
 
-    /// <summary>
-    /// The domains among them whose mail not sent through Clip the client's managers see.
-    /// </summary>
-    public string[] OutsideMailDomains { get; set; } = [];
-
     /// <summary>Keys that have not been revoked.</summary>
     public int ActiveKeys { get; set; }
 
@@ -366,7 +361,7 @@ public sealed class OperatorDashboard
     /// </summary>
     public Dictionary<string, int> Deliveries { get; set; } = [];
 
-    /// <summary>Dispatches an operator or manager has paused, now.</summary>
+    /// <summary>Dispatches an operator has paused, now.</summary>
     public int Held { get; set; }
 
     /// <summary>Dispatches a client opened and has not sealed, now. Nothing of them is sent.</summary>
@@ -415,24 +410,10 @@ public interface IOperatorReader
     /// <param name="search">Text in the label, the subject or the dispatch id.</param>
     /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
     /// <param name="pageSize">How many to a page.</param>
-    /// <param name="within">
-    /// The handles of the only clients to look in, for a manager. Null looks in all of them. The
-    /// total is counted within them too.
-    /// </param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorDispatchPage> ListDispatchesAsync(
         string? state, string? client, string? search, int page, int pageSize,
-        IReadOnlyList<string>? within = null, CancellationToken ct = default);
-
-    /// <summary>The handle of the client a dispatch belongs to, or null when there is none.</summary>
-    Task<string?> ClientOfDispatchAsync(Guid dispatchId, CancellationToken ct = default);
-
-    /// <summary>The handle of the client a delivery belongs to, or null when there is none.</summary>
-    Task<string?> ClientOfDeliveryAsync(Guid deliveryId, CancellationToken ct = default);
-
-    /// <summary>Which of these deliveries belong to the clients named.</summary>
-    Task<IReadOnlySet<Guid>> DeliveriesWithinAsync(
-        IReadOnlyCollection<Guid> deliveryIds, IReadOnlyList<string> within, CancellationToken ct = default);
+        CancellationToken ct = default);
 
     Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default);
 
@@ -457,42 +438,35 @@ public interface IOperatorReader
     /// <param name="matched">True for events about mail Clip sent, false for the rest, null for both.</param>
     /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
     /// <param name="pageSize">How many to a page.</param>
-    /// <param name="within">
-    /// The handles of the only clients whose events to list. An event that matched no delivery
-    /// belongs to no client, so it is listed only when this is null.
-    /// </param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorCourierEventPage> ListCourierEventsAsync(
         string? type, string? client, string? search, bool? matched, int page,
-        int pageSize, IReadOnlyList<string>? within = null, EventQueue? queue = null,
+        int pageSize, EventQueue? queue = null,
         CancellationToken ct = default);
 
     /// <summary>
-    /// The queue names among the events a person may see, each as its two parts. Empty when the
+    /// The queue names among the events, each as its two parts. Empty when the
     /// deployment names no queue variable.
     /// </summary>
     Task<IReadOnlyList<EventQueueName>> ListEventQueuesAsync(
-        IReadOnlyList<string>? within, EventQueue queue, CancellationToken ct = default);
+        EventQueue queue, CancellationToken ct = default);
 
     /// <summary>One event with what the courier sent, or null when there is none to show.</summary>
     Task<OperatorCourierEvent?> FindCourierEventAsync(
-        Guid eventId, IReadOnlyList<string>? within = null, EventQueue? queue = null,
+        Guid eventId, EventQueue? queue = null,
         CancellationToken ct = default);
 
-    /// <param name="within">The handles of the only clients to list. Null lists all.</param>
-    /// <param name="ct">Cancels the read.</param>
-    Task<IReadOnlyList<OperatorClient>> ListClientsAsync(
-        IReadOnlyList<string>? within = null, CancellationToken ct = default);
+    /// <summary>Every client, by handle.</summary>
+    Task<IReadOnlyList<OperatorClient>> ListClientsAsync(CancellationToken ct = default);
 
     /// <summary>The message one delivery carries, or null when there is no such delivery.</summary>
     Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default);
 
     /// <param name="days">How many days back the window reaches.</param>
     /// <param name="now">The moment the counts are taken at.</param>
-    /// <param name="within">The handles of the only clients to count. Null counts all.</param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorDashboard> ReadDashboardAsync(
-        int days, DateTime now, IReadOnlyList<string>? within = null, CancellationToken ct = default);
+        int days, DateTime now, CancellationToken ct = default);
 }
 
 public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReader
@@ -539,7 +513,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         where (@state::text is null or d.dispatch_state = @state)
           and (@client::text is null or c.client_handle = @client)
-          and (@within::text[] is null or c.client_handle = any(@within))
           and (@search::text is null
                or d.dispatch_label ilike @search
                or d.dispatch_subject ilike @search
@@ -652,11 +625,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 where client_id = c.client_id
                 order by client_domain_name
             )                    as Domains,
-            array(
-                select client_domain_name from public.client_domain
-                where client_id = c.client_id and client_domain_shows_outside_mail
-                order by client_domain_name
-            )                    as OutsideMailDomains,
             (
                 select count(*)::int from public.client_key
                 where client_id = c.client_id and client_key_revoked_at is null
@@ -670,67 +638,27 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 where client_id = c.client_id
             )                    as Dispatches
         from public.client c
-        where (@within::text[] is null or c.client_handle = any(@within))
         order by c.client_handle;
-        """;
-
-    private const string ClientOfDispatchSql = """
-        select c.client_handle
-        from public.dispatch d
-        join public.client c on c.client_id = d.client_id
-        where d.dispatch_id = @dispatchId;
-        """;
-
-    private const string DeliveriesWithinSql = """
-        select v.delivery_id
-        from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
-        join public.client c on c.client_id = d.client_id
-        where v.delivery_id = any(@deliveryIds)
-          and c.client_handle = any(@within);
-        """;
-
-    private const string ClientOfDeliverySql = """
-        select c.client_handle
-        from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
-        join public.client c on c.client_id = d.client_id
-        where v.delivery_id = @deliveryId;
-        """;
-
-    // The clients the dashboard counts: every one for an operator, only their own for a manager.
-    // Each dashboard statement starts from this list, so a manager's counts never include mail
-    // that another client sent.
-    private const string SeenClients = """
-        with seen as (
-            select client_id, client_handle, client_name
-            from public.client
-            where @within::text[] is null or client_handle = any(@within)
-        )
-
         """;
 
     // Three statements, read in one snapshot. The first is true now, whatever the window. The
     // other two count the dispatches submitted in the window and their messages, by client.
-    private const string DashboardSql = SeenClients + """
+    private const string DashboardSql = """
         select
             (
                 select count(*)::int
                 from public.dispatch d
-                join seen c on c.client_id = d.client_id
                 where d.dispatch_state = 'held'
             ) as Held,
             (
                 select count(*)::int
                 from public.dispatch d
-                join seen c on c.client_id = d.client_id
                 where d.dispatch_state = 'open'
             ) as Open,
             (
                 select count(*)::int
                 from public.delivery v
                 join public.dispatch d on d.dispatch_id = v.dispatch_id
-                join seen c on c.client_id = d.client_id
                 where d.dispatch_state = 'ready'
                   and v.delivery_status in ('pending', 'sending')
             ) as Waiting,
@@ -738,7 +666,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 select min(v.delivery_next_attempt_at)
                 from public.delivery v
                 join public.dispatch d on d.dispatch_id = v.dispatch_id
-                join seen c on c.client_id = d.client_id
                 where d.dispatch_state = 'ready'
                   and v.delivery_status = 'pending'
                   and v.delivery_next_attempt_at <= @now
@@ -747,42 +674,38 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 select max(v.delivery_sent_at)
                 from public.delivery v
                 join public.dispatch d on d.dispatch_id = v.dispatch_id
-                join seen c on c.client_id = d.client_id
             ) as LastSentAt;
 
-        """ + SeenClients + """
         select
             c.client_handle               as Handle,
             c.client_name                 as Name,
             count(*)::int                 as Dispatches,
             max(d.dispatch_created_at)    as LastSubmittedAt
         from public.dispatch d
-        join seen c on c.client_id = d.client_id
+        join public.client c on c.client_id = d.client_id
         where d.dispatch_created_at >= @since
         group by c.client_handle, c.client_name
         order by max(d.dispatch_created_at) desc, c.client_handle;
 
-        """ + SeenClients + """
         select
             c.client_handle      as Handle,
             v.delivery_status    as Status,
             count(*)::int        as Total
         from public.delivery v
         join public.dispatch d on d.dispatch_id = v.dispatch_id
-        join seen c on c.client_id = d.client_id
+        join public.client c on c.client_id = d.client_id
         where d.dispatch_created_at >= @since
         group by c.client_handle, v.delivery_status;
         """;
 
     public async Task<OperatorDispatchPage> ListDispatchesAsync(
         string? state, string? client, string? search, int page, int pageSize,
-        IReadOnlyList<string>? within = null, CancellationToken ct = default)
+        CancellationToken ct = default)
     {
         var filter = new
         {
             state = Blank(state),
             client = Blank(client),
-            within = within?.ToArray(),
             search = Contains(search)
         };
 
@@ -797,7 +720,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             {
                 filter.state,
                 filter.client,
-                filter.within,
                 filter.search,
                 skip = (page - 1) * pageSize,
                 take = pageSize
@@ -903,21 +825,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         left join public.client c on c.client_id = d.client_id
         """;
 
-    // What a manager sees: events about their clients' own deliveries, and events that matched
-    // no delivery on a domain an operator opened to one of their clients. An event that matched
-    // another client's delivery stays that client's, whatever the domain.
-    private const string CourierEventWithin = """
-        (@within::text[] is null
-         or c.client_handle = any(@within)
-         or (e.delivery_id is null and exists (
-                select 1
-                from public.client_domain od
-                join public.client oc on oc.client_id = od.client_id
-                where od.client_domain_name = e.delivery_event_domain
-                  and od.client_domain_shows_outside_mail
-                  and oc.client_handle = any(@within))))
-        """;
-
     // A queue's name in its two parts: what comes before the separator, and the rest. A name
     // with no separator in it is all first part.
     private const string QueueName = "(e.delivery_event_variables ->> @queueVariable::text)";
@@ -931,9 +838,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         where (@type::text is null or e.delivery_event_type = @type)
           and (@client::text is null or c.client_handle = @client)
-          and
-        """ + CourierEventWithin + """
-
           and (@matched::boolean is null or (e.delivery_id is not null) = @matched)
           and (@queueFirst::text is null or
         """ + " " + QueueFirst + """
@@ -971,13 +875,12 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             e.delivery_event_payload::text       as Payload
         """ + CourierEventSource + """
 
-        where e.delivery_event_id = @eventId
-          and
-        """ + CourierEventWithin + ";";
+        where e.delivery_event_id = @eventId;
+        """;
 
     public async Task<OperatorCourierEventPage> ListCourierEventsAsync(
         string? type, string? client, string? search, bool? matched, int page,
-        int pageSize, IReadOnlyList<string>? within = null, EventQueue? queue = null,
+        int pageSize, EventQueue? queue = null,
         CancellationToken ct = default)
     {
         var filter = new
@@ -988,7 +891,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             queueRest = Blank(queue?.Rest),
             type = Blank(type)?.ToLowerInvariant(),
             client = Blank(client),
-            within = within?.ToArray(),
             matched,
             search = Contains(search)
         };
@@ -1008,7 +910,6 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 filter.queueRest,
                 filter.type,
                 filter.client,
-                filter.within,
                 filter.matched,
                 filter.search,
                 skip = (page - 1) * pageSize,
@@ -1027,14 +928,14 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
     }
 
     public async Task<OperatorCourierEvent?> FindCourierEventAsync(
-        Guid eventId, IReadOnlyList<string>? within = null, EventQueue? queue = null,
+        Guid eventId, EventQueue? queue = null,
         CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
         return await connection.QuerySingleOrDefaultAsync<OperatorCourierEvent>(new CommandDefinition(
             FindCourierEventSql,
-            new { eventId, within = within?.ToArray(), queueVariable = Blank(queue?.Variable) },
+            new { eventId, queueVariable = Blank(queue?.Variable) },
             cancellationToken: ct));
     }
 
@@ -1047,14 +948,11 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         where nullif(
         """ + QueueName + """
         , '') is not null
-          and
-        """ + CourierEventWithin + """
-
         order by 1, 2;
         """;
 
     public async Task<IReadOnlyList<EventQueueName>> ListEventQueuesAsync(
-        IReadOnlyList<string>? within, EventQueue queue, CancellationToken ct = default)
+        EventQueue queue, CancellationToken ct = default)
     {
         if (Blank(queue.Variable) is not { } variable) return [];
 
@@ -1062,47 +960,16 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         return (await connection.QueryAsync<EventQueueName>(new CommandDefinition(
             ListEventQueuesSql,
-            new { within = within?.ToArray(), queueVariable = variable, separator = Separator(queue) },
+            new { queueVariable = variable, separator = Separator(queue) },
             cancellationToken: ct))).AsList();
     }
 
-    public async Task<IReadOnlyList<OperatorClient>> ListClientsAsync(
-        IReadOnlyList<string>? within = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<OperatorClient>> ListClientsAsync(CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
         return (await connection.QueryAsync<OperatorClient>(new CommandDefinition(
-            ListClientsSql, new { within = within?.ToArray() }, cancellationToken: ct))).AsList();
-    }
-
-    public async Task<string?> ClientOfDispatchAsync(Guid dispatchId, CancellationToken ct = default)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-
-        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
-            ClientOfDispatchSql, new { dispatchId }, cancellationToken: ct));
-    }
-
-    public async Task<IReadOnlySet<Guid>> DeliveriesWithinAsync(
-        IReadOnlyCollection<Guid> deliveryIds, IReadOnlyList<string> within, CancellationToken ct = default)
-    {
-        if (deliveryIds.Count == 0 || within.Count == 0)
-            return new HashSet<Guid>();
-
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-
-        return (await connection.QueryAsync<Guid>(new CommandDefinition(
-            DeliveriesWithinSql,
-            new { deliveryIds = deliveryIds.ToArray(), within = within.ToArray() },
-            cancellationToken: ct))).ToHashSet();
-    }
-
-    public async Task<string?> ClientOfDeliveryAsync(Guid deliveryId, CancellationToken ct = default)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(ct);
-
-        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
-            ClientOfDeliverySql, new { deliveryId }, cancellationToken: ct));
+            ListClientsSql, cancellationToken: ct))).AsList();
     }
 
     public async Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default)
@@ -1114,7 +981,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
     }
 
     public async Task<OperatorDashboard> ReadDashboardAsync(
-        int days, DateTime now, IReadOnlyList<string>? within = null, CancellationToken ct = default)
+        int days, DateTime now, CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
@@ -1125,7 +992,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         await using var grid = await connection.QueryMultipleAsync(new CommandDefinition(
             DashboardSql,
-            new { within = within?.ToArray(), now, since = now.AddDays(-days) },
+            new { now, since = now.AddDays(-days) },
             transaction,
             cancellationToken: ct));
 

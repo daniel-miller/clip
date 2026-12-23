@@ -53,7 +53,7 @@ function origin(tag: AlwaysDeliverTag): string {
 
 /**
  * The tags of a client's mail that reach their recipient past the allow-list. Configuration
- * names the defaults; the client's managers and the operators add tags here and take defaults
+ * names the defaults; operators add tags here and take defaults
  * away, from the worker's next pass.
  */
 export function AlwaysDeliverPanel({ client }: { client: Client }) {

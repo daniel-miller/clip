@@ -91,16 +91,6 @@ public sealed partial class ShreddedMail(CourierSettings settings)
         ];
     }
 
-    /// <summary>
-    /// The delivery a shredded file is, read from its name, which the shredder starts with the
-    /// delivery's id. Null for a name the shredder could not have written, and for a courier
-    /// test, which is no delivery.
-    /// </summary>
-    public static Guid? DeliveryOf(string name) =>
-        Named().IsMatch(name) && Guid.TryParseExact(name[..32], "N", out var id) && id != Guid.Empty
-            ? id
-            : null;
-
     /// <summary>The message as it was written, or null when there is no such file.</summary>
     public string? Read(string name)
     {

@@ -4,10 +4,10 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { HelpMenu, licenceUrl, repositoryUrl } from "@/components/HelpMenu";
 
-async function open(isOperator: boolean) {
+async function open() {
   render(
     <MemoryRouter>
-      <HelpMenu isOperator={isOperator} />
+      <HelpMenu />
     </MemoryRouter>,
   );
   await userEvent.setup().click(screen.getByRole("button", { name: "Help" }));
@@ -15,7 +15,7 @@ async function open(isOperator: boolean) {
 
 describe("HelpMenu", () => {
   it("offers everyone the project and its licence, in a new tab", async () => {
-    await open(false);
+    await open();
 
     const project = screen.getByRole("menuitem", { name: "Project" });
     expect(project).toHaveAttribute("href", repositoryUrl);
@@ -23,15 +23,10 @@ describe("HelpMenu", () => {
     expect(screen.getByRole("menuitem", { name: "Legal" })).toHaveAttribute("href", licenceUrl);
   });
 
-  it("keeps the System page from anyone who is not an operator", async () => {
-    await open(false);
-
-    expect(screen.queryByRole("menuitem", { name: "System" })).not.toBeInTheDocument();
-  });
-
-  it("offers an operator the System page", async () => {
-    await open(true);
+  it("offers the System and Settings pages", async () => {
+    await open();
 
     expect(screen.getByRole("menuitem", { name: "System" })).toHaveAttribute("href", "/about");
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings");
   });
 });

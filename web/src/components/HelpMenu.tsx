@@ -23,11 +23,8 @@ function ExternalItem({ href, icon, label }: { href: string; icon: string; label
   );
 }
 
-/**
- * The Help menu at the right end of the top bar. The System page describes the deployment, so
- * only an operator is offered it.
- */
-export function HelpMenu({ isOperator }: { isOperator: boolean }) {
+/** The Help menu at the right end of the top bar. */
+export function HelpMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -44,22 +41,18 @@ export function HelpMenu({ isOperator }: { isOperator: boolean }) {
         <DropdownMenuLabel>Resources</DropdownMenuLabel>
         <ExternalItem href={repositoryUrl} icon="fa-brands fa-github" label="Project" />
         <ExternalItem href={licenceUrl} icon="fa-sharp fa-regular fa-scroll" label="Legal" />
-        {isOperator && (
-          <DropdownMenuItem asChild>
-            <Link to="/about">
-              <i className="fa-sharp fa-regular fa-server fa-fw shrink-0" aria-hidden="true" />
-              <span className="flex-1">System</span>
-            </Link>
-          </DropdownMenuItem>
-        )}
-        {isOperator && (
-          <DropdownMenuItem asChild>
-            <Link to="/settings">
-              <i className="fa-sharp fa-regular fa-sliders fa-fw shrink-0" aria-hidden="true" />
-              <span className="flex-1">Settings</span>
-            </Link>
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem asChild>
+          <Link to="/about">
+            <i className="fa-sharp fa-regular fa-server fa-fw shrink-0" aria-hidden="true" />
+            <span className="flex-1">System</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/settings">
+            <i className="fa-sharp fa-regular fa-sliders fa-fw shrink-0" aria-hidden="true" />
+            <span className="flex-1">Settings</span>
+          </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

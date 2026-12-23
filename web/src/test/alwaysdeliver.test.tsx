@@ -14,7 +14,6 @@ const client: Client = {
   name: "Globex Mail",
   isEnabled: true,
   domains: ["mg.example.org"],
-  outsideMailDomains: [],
   activeKeys: 1,
   lastUsedAt: null,
   dispatches: 0,

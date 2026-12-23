@@ -174,16 +174,13 @@ public sealed class ActiveCourierTests
 /// what a client and the worker see after a change. Each test is a no-op on a machine without
 /// Postgres.
 /// </summary>
-/// <remarks>
-/// Ana is an operator, listed under acme. Ben manages the mailer client, listed under globex.
-/// </remarks>
 public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
 {
     private const string Path = "operator/couriers/active";
 
     private readonly DispatchDatabase _database;
     private readonly TestClock _clock = new();
-    private readonly OperatorSettings _operators = OperatorSessionTests.TwoCompanies();
+    private readonly OperatorSettings _operators = OperatorSessionTests.OneCompany();
     private readonly CourierSettings _couriers = new()
     {
         Active = Couriers.Mailgun,
@@ -322,13 +319,13 @@ public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, 
     {
         if (NoDatabase) return;
 
-        // A manager sees their own clients' mail and not how the deployment is set up.
-        var ben = Browser("globex", "ben@example.org");
-        Assert.Equal(HttpStatusCode.Forbidden, (await ben.GetAsync(Path)).StatusCode);
+        // Signed in, and not on the list.
+        var stranger = Browser("acme", "stranger@example.org");
+        Assert.Equal(HttpStatusCode.Forbidden, (await stranger.GetAsync(Path)).StatusCode);
         Assert.Equal(
             HttpStatusCode.Forbidden,
-            (await ben.PutAsJsonAsync(Path, new ChooseCourierRequest { Courier = "shredder" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await ben.DeleteAsync(Path)).StatusCode);
+            (await stranger.PutAsJsonAsync(Path, new ChooseCourierRequest { Courier = "shredder" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await stranger.DeleteAsync(Path)).StatusCode);
 
         // An operator's cookie on a request some other page started carries no header.
         var borrowed = Browser("acme", "ana@example.org", fromTheWebApp: false);

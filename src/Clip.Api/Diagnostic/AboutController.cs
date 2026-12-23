@@ -15,7 +15,7 @@ namespace Clip.Api.Diagnostic;
 /// operate this deployment, and the session asking.
 /// </summary>
 /// <remarks>
-/// Operators only, unlike health and version: the host name, the process and the operator lists
+/// Operators only, unlike health and version: the host name, the process and the list of operators
 /// describe the deployment, and are nobody else's business.
 /// </remarks>
 [Authorize(Policy = OperatorAuthenticationHandler.Policy)]
@@ -69,17 +69,14 @@ public sealed class AboutController(
                 ServerTime = now,
                 Timezone = TimeZoneInfo.Local.Id
             },
-            Companies = [.. operators.AllCompanies().Select(x => new AboutCompany
-            {
-                Handle = x.Handle,
-                Name = x.Name,
-                Operators = [.. x.Operators.Order(StringComparer.OrdinalIgnoreCase)]
-            })],
+            Operators = [.. operators.Allowed
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x.Trim())
+                .Order(StringComparer.OrdinalIgnoreCase)],
             Session = new AboutSession
             {
                 Email = email,
                 Company = company,
-                Role = operators.Resolve(company, email).RoleName,
                 LifetimeHours = operators.SessionHours,
                 ExpiresAt = expires
             }
@@ -93,8 +90,8 @@ public sealed class AboutResponse
 
     public AboutServer Server { get; set; } = new();
 
-    /// <summary>Every company people sign in with, and the operators listed under it.</summary>
-    public List<AboutCompany> Companies { get; set; } = [];
+    /// <summary>The addresses that may look at this deployment.</summary>
+    public List<string> Operators { get; set; } = [];
 
     /// <summary>The session that asked.</summary>
     public AboutSession Session { get; set; } = new();
@@ -140,23 +137,12 @@ public sealed class AboutServer
     public string Timezone { get; set; } = string.Empty;
 }
 
-public sealed class AboutCompany
-{
-    public string Handle { get; set; } = string.Empty;
-
-    public string Name { get; set; } = string.Empty;
-
-    public List<string> Operators { get; set; } = [];
-}
-
 public sealed class AboutSession
 {
     public string Email { get; set; } = string.Empty;
 
     /// <summary>The company signed in with. Empty on a workstation's own sign-in.</summary>
     public string Company { get; set; } = string.Empty;
-
-    public string Role { get; set; } = string.Empty;
 
     /// <summary>How long a new session lasts.</summary>
     public int LifetimeHours { get; set; }

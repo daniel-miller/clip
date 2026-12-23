@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
-import { useSession } from "@/hooks/useSession";
 import { api, withQuery } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatAbsolute, formatDuration, formatRelative, formatTime } from "@/lib/dates";
@@ -381,7 +380,6 @@ function EmptyWindow({ span }: { span: string }) {
  */
 export function DashboardPage() {
   const [days, setDays] = useState<number>(1);
-  const isOperator = useSession().data?.isOperator ?? false;
 
   const dashboard = useQuery({
     queryKey: ["dashboard", days],
@@ -400,7 +398,6 @@ export function DashboardPage() {
   const couriers = useQuery({
     queryKey: ["couriers"],
     queryFn: () => api<Couriers>("/operator/couriers"),
-    enabled: isOperator,
   });
 
   const span = windows.find((w) => w.days === days)?.label ?? `${days} days`;
@@ -426,7 +423,6 @@ export function DashboardPage() {
         }
         restricted={[
           "An operator sees every client's mail.",
-          "A manager sees only the mail of the clients they manage, and every number on this page counts those alone.",
           "Clip delivers what its clients hand over. A client's own records, such as a dispatch waiting for approval, stay with that client.",
         ]}
       />

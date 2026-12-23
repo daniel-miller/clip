@@ -21,7 +21,6 @@ import {
 } from "@/components/SearchPage";
 import { StateBadge, StatusCounts } from "@/components/StatusBadge";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { useSession } from "@/hooks/useSession";
 import { api, withQuery } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/controls";
 import { formatAbsolute } from "@/lib/dates";
@@ -71,10 +70,6 @@ export function DispatchesPage() {
     queryKey: ["clients"],
     queryFn: () => api<Client[]>("/operator/clients"),
   });
-
-  // A manager is listed only their own clients, so with one there is nothing to choose.
-  const isOperator = useSession().data?.isOperator ?? false;
-  const choosesClient = isOperator || (clients.data?.length ?? 0) > 1;
 
   const dispatches = useQuery({
     queryKey: ["dispatches", state, client, settled, page],
@@ -148,7 +143,6 @@ export function DispatchesPage() {
         }
         restricted={[
           "An operator sees every client's dispatches.",
-          "A manager sees only the dispatches of the clients they manage, and the counts on this page are of those alone.",
           "Clip delivers what its clients hand over. A client's own records, such as a dispatch waiting for approval, stay with that client.",
         ]}
       />
@@ -175,21 +169,19 @@ export function DispatchesPage() {
             ))}
           </SelectControl>
 
-          {choosesClient && (
-            <SelectControl
-              label="Client"
-              value={client}
-              onChange={(value) => update({ client: value })}
-              className="max-w-[240px] min-w-[170px]"
-            >
-              <option value="">Client: all</option>
-              {(clients.data ?? []).map((c) => (
-                <option key={c.handle} value={c.handle}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectControl>
-          )}
+          <SelectControl
+            label="Client"
+            value={client}
+            onChange={(value) => update({ client: value })}
+            className="max-w-[240px] min-w-[170px]"
+          >
+            <option value="">Client: all</option>
+            {(clients.data ?? []).map((c) => (
+              <option key={c.handle} value={c.handle}>
+                {c.name}
+              </option>
+            ))}
+          </SelectControl>
         </SearchToolbar>
 
         <FilterChips chips={chips} onClearAll={clearAll} />

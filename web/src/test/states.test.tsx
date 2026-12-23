@@ -149,7 +149,6 @@ describe("ClientPage", () => {
     name: "Mailer",
     isEnabled: true,
     domains: ["mg.example.org"],
-    outsideMailDomains: [],
     activeKeys: 1,
     lastUsedAt: null,
     dispatches: 0,

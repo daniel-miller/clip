@@ -1,6 +1,6 @@
 import { createBrowserRouter } from "react-router";
 import { RouteError } from "./components/PageState";
-import { OperatorOnly, Shell } from "./components/Shell";
+import { Shell } from "./components/Shell";
 import { ClientPage } from "./routes/ClientPage";
 import { ClientsPage } from "./routes/ClientsPage";
 import { CouriersPage } from "./routes/CouriersPage";
@@ -33,30 +33,9 @@ export const router = createBrowserRouter([
           { path: "shredded", element: <ShreddedPage /> },
           { path: "clients", element: <ClientsPage /> },
           { path: "clients/:handle", element: <ClientPage /> },
-          {
-            path: "couriers",
-            element: (
-              <OperatorOnly>
-                <CouriersPage />
-              </OperatorOnly>
-            ),
-          },
-          {
-            path: "about",
-            element: (
-              <OperatorOnly>
-                <SystemPage />
-              </OperatorOnly>
-            ),
-          },
-          {
-            path: "settings",
-            element: (
-              <OperatorOnly>
-                <SettingsPage />
-              </OperatorOnly>
-            ),
-          },
+          { path: "couriers", element: <CouriersPage /> },
+          { path: "about", element: <SystemPage /> },
+          { path: "settings", element: <SettingsPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

@@ -1,44 +1,38 @@
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { SignIn } from "@/components/Shell";
-import type { SignInCompany } from "@/lib/types";
+import { describe, expect, it } from "vitest";
+import { Gate } from "@/components/Shell";
+import type { Session } from "@/lib/types";
 
-function offer(companies: SignInCompany[]) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(companies), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    ),
-  );
+function show(session: Session | null) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SignIn />
+      <Gate session={session} />
     </QueryClientProvider>,
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+describe("Gate", () => {
+  it("offers someone signed out the one way in", () => {
+    show(null);
 
-describe("SignIn", () => {
-  it("names the one company this host offers, and signs in with it", async () => {
-    offer([{ handle: "acme", name: "Acme" }]);
-
-    const link = await screen.findByRole("link", { name: "Sign in with Acme" });
-    expect(link.getAttribute("href")).toBe("/api/auth/sign-in?company=acme");
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/api/auth/sign-in",
+    );
   });
 
-  it("offers a button for each company when the host offers several", async () => {
-    offer([
-      { handle: "acme", name: "Acme" },
-      { handle: "globex", name: "Globex Mail" },
-    ]);
+  it("tells someone who is not on the list who they are, and that they have no access", () => {
+    show({
+      email: "stranger@example.org",
+      company: "acme",
+      isOperator: false,
+      environment: "Local",
+    });
 
-    expect(await screen.findByRole("link", { name: "Sign in with Globex Mail" })).toBeTruthy();
-    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.getByText("stranger@example.org")).toBeInTheDocument();
+    expect(screen.getByText(/does not have access to Clip/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
   });
 });

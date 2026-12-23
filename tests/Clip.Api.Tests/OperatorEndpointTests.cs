@@ -13,26 +13,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Clip.Api.Tests;
 
-/// <summary>
-/// A broker that knows a few tickets. It vouches for the same address whichever company
-/// asks, which is what a company's identity provider could do about another's people.
-/// </summary>
+/// <summary>A broker that knows a few tickets.</summary>
 internal sealed class FakeTicketRedeemer : ITicketRedeemer
 {
-    public List<string> Asked { get; } = [];
-
-    public Task<string?> RedeemAsync(Company company, string ticket, CancellationToken ct = default)
-    {
-        Asked.Add(company.Handle);
-
-        return Task.FromResult(ticket switch
+    public Task<string?> RedeemAsync(string ticket, CancellationToken ct = default) =>
+        Task.FromResult(ticket switch
         {
             "ticket-ana" => "ana@example.org",
             "ticket-ben" => "ben@example.org",
             "ticket-stranger" => "stranger@example.org",
             _ => null
         });
-    }
 }
 
 /// <summary>

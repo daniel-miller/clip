@@ -14,9 +14,6 @@ namespace Clip.Api.Tests;
 /// <summary>
 /// The System page's endpoint. It reads no database, so these run everywhere.
 /// </summary>
-/// <remarks>
-/// Ana is an operator, listed under acme. Ben manages the mailer client, listed under globex.
-/// </remarks>
 public sealed class AboutEndpointTests : IClassFixture<ClipApiFactory>
 {
     // An hour ahead of the real time, not a fixed date: the uptime runs from when this process
@@ -25,12 +22,12 @@ public sealed class AboutEndpointTests : IClassFixture<ClipApiFactory>
     private static readonly DateTimeOffset Now =
         DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
 
-    private readonly OperatorSettings _operators = OperatorSessionTests.TwoCompanies();
+    private readonly OperatorSettings _operators = OperatorSessionTests.OneCompany();
     private readonly WebApplicationFactory<Program> _app;
 
     public AboutEndpointTests(ClipApiFactory factory)
     {
-        _operators.Companies["acme"].Operators.Add("Zed@example.org");
+        _operators.Allowed.Insert(0, "Zed@example.org");
 
         _app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -59,21 +56,18 @@ public sealed class AboutEndpointTests : IClassFixture<ClipApiFactory>
         Assert.True(about.Server.WorkingSetBytes > 0);
         Assert.Matches(@"^\d+d \d{2}h \d{2}m \d{2}s$", about.Server.ProcessUptime);
 
-        Assert.Equal(["acme", "globex"], about.Companies.Select(x => x.Handle));
-        Assert.Equal(["ana@example.org", "Zed@example.org"], about.Companies[0].Operators);
-        Assert.Empty(about.Companies[1].Operators);
+        Assert.Equal(["ana@example.org", "ben@example.org", "Zed@example.org"], about.Operators);
 
         Assert.Equal("ana@example.org", about.Session.Email);
         Assert.Equal("acme", about.Session.Company);
-        Assert.Equal("operator", about.Session.Role);
         Assert.Equal(12, about.Session.LifetimeHours);
         Assert.Equal(Now.AddHours(3), about.Session.ExpiresAt);
     }
 
     [Fact]
-    public async Task A_manager_is_forbidden()
+    public async Task Someone_who_is_not_on_the_list_is_forbidden()
     {
-        var response = await Browser("globex", "ben@example.org").GetAsync("diagnostic/about");
+        var response = await Browser("acme", "stranger@example.org").GetAsync("diagnostic/about");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }

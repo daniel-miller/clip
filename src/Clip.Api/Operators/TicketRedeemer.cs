@@ -7,10 +7,10 @@ namespace Clip.Api.Operators;
 public interface ITicketRedeemer
 {
     /// <summary>
-    /// The email address of the person that company's broker signed in, or null when the
+    /// The email address of the person the broker signed in, or null when the
     /// ticket is not good or the broker could not be asked.
     /// </summary>
-    Task<string?> RedeemAsync(Company company, string ticket, CancellationToken ct = default);
+    Task<string?> RedeemAsync(string ticket, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -21,17 +21,16 @@ public interface ITicketRedeemer
 /// server-to-server call, which Clip authenticates itself on, so a ticket seen in a redirect
 /// is worth nothing without the client secret.
 /// </remarks>
-public sealed class TicketRedeemer(IHttpClientFactory clients, ILogger<TicketRedeemer> logger)
-    : ITicketRedeemer
+public sealed class TicketRedeemer(
+    IHttpClientFactory clients, OperatorSettings settings, ILogger<TicketRedeemer> logger) : ITicketRedeemer
 {
     public const string HttpClientName = "broker";
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
-    public async Task<string?> RedeemAsync(
-        Company company, string ticket, CancellationToken ct = default)
+    public async Task<string?> RedeemAsync(string ticket, CancellationToken ct = default)
     {
-        var broker = company.Broker;
+        var broker = settings.Broker;
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post, $"{broker.BaseUrl.TrimEnd('/')}/tickets/redeem")
@@ -59,7 +58,7 @@ public sealed class TicketRedeemer(IHttpClientFactory clients, ILogger<TicketRed
             // The broker vouches for a person within a company. A ticket for any other
             // company's sign-in is not one Clip asked for, and believing it would let one
             // identity provider speak for another's people.
-            if (!string.Equals(redeemed?.Company, company.Handle, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(redeemed?.Company?.Trim(), broker.Company.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 logger.LogWarning("The SAML broker redeemed a ticket for another company.");
                 return null;

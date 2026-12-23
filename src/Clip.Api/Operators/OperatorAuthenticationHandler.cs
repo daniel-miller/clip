@@ -13,18 +13,15 @@ namespace Clip.Api.Operators;
 /// <remarks>
 /// A second scheme beside the client key, and deliberately separate from it: an endpoint names
 /// the one it accepts, so a machine's key opens no operator page and an operator's session
-/// submits no mail. A signed-in person who is on no list is authenticated and then
+/// submits no mail. A signed-in person who is not on the list is authenticated and then
 /// forbidden, which is the difference between 401 and 403.
 /// </remarks>
 public sealed class OperatorAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "Operator";
 
-    /// <summary>The policy for what only an operator sees: every client, and the setup.</summary>
+    /// <summary>The policy for everything a person sees: signed in, and on the list.</summary>
     public const string Policy = "Operator";
-
-    /// <summary>The policy for what an operator or a manager sees.</summary>
-    public const string StaffPolicy = "Staff";
 
     public const string EmailClaim = "clip:operator_email";
     public const string CompanyClaim = "clip:company";
@@ -32,13 +29,8 @@ public sealed class OperatorAuthenticationHandler : AuthenticationHandler<Authen
     /// <summary>When the session ends, in Unix seconds.</summary>
     public const string ExpiresClaim = "clip:session_expires";
 
-    /// <summary><c>operator</c> or <c>manager</c>. Absent for a person on no list.</summary>
-    public const string RoleClaim = "clip:role";
-
-    /// <summary>One for each client a manager sees.</summary>
-    public const string ClientClaim = "clip:client";
-
-    public const string OperatorRole = "operator";
+    /// <summary>Present for an operator. Absent for a person who is not on the list.</summary>
+    public const string OperatorClaim = "clip:operator";
 
     private readonly OperatorSettings _settings;
     private readonly TimeProvider _clock;
@@ -70,12 +62,8 @@ public sealed class OperatorAuthenticationHandler : AuthenticationHandler<Authen
             new(ExpiresClaim, signedIn.ExpiresAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture))
         };
 
-        var access = _settings.Resolve(signedIn.Company, signedIn.Email);
-
-        if (access.IsAllowed)
-            claims.Add(new Claim(RoleClaim, access.RoleName));
-
-        claims.AddRange(access.Clients.Select(x => new Claim(ClientClaim, x)));
+        if (_settings.IsOperator(signedIn.Company, signedIn.Email))
+            claims.Add(new Claim(OperatorClaim, "true"));
 
         var identity = new ClaimsIdentity(claims, SchemeName, EmailClaim, null);
 

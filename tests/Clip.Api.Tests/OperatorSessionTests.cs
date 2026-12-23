@@ -79,121 +79,54 @@ public sealed class OperatorSessionTests
     [Fact]
     public void An_operator_is_matched_without_regard_to_case()
     {
-        var settings = new OperatorSettings
-        {
-            Allowed = ["Ana@Example.org"],
-            Broker =
-            {
-                BaseUrl = "https://idp.example.org", Company = "Acme", Audience = "clip-live",
-                ClientSecret = "x", ReturnUrl = "https://clip.example.org/api/auth/ticket"
-            }
-        };
+        var settings = OneCompany();
+        settings.Allowed = [" Ana@Example.org"];
 
-        Assert.True(settings.Resolve("ACME", "ana@example.ORG ").IsOperator);
-        Assert.False(settings.Resolve("acme", "ben@example.org").IsAllowed);
-        Assert.False(settings.Resolve("acme", null).IsAllowed);
+        Assert.True(settings.IsOperator("ACME", "ana@example.ORG "));
+        Assert.False(settings.IsOperator("acme", "ben@example.org"));
+        Assert.False(settings.IsOperator("acme", null));
     }
 
     [Fact]
-    public void An_address_is_believed_only_from_the_company_it_is_listed_under()
+    public void An_address_is_believed_only_from_the_company_configured()
     {
-        var settings = TwoCompanies();
+        var settings = OneCompany();
 
-        Assert.True(settings.Resolve("acme", "ana@example.org").IsOperator);
-        Assert.Equal(Role.None, settings.Resolve("globex", "ana@example.org").Role);
-        Assert.Equal(Role.None, settings.Resolve("nowhere", "ana@example.org").Role);
+        Assert.True(settings.IsOperator("acme", "ana@example.org"));
+        Assert.False(settings.IsOperator("globex", "ana@example.org"));
 
         // No company at all is the workstation's own sign-in, and there is none here.
-        Assert.Equal(Role.None, settings.Resolve("", "ana@example.org").Role);
+        Assert.False(settings.IsOperator("", "ana@example.org"));
+
+        // Without its broker a company signs nobody in, so nothing it said earlier counts.
+        settings.Broker = new BrokerSettings();
+        Assert.False(settings.IsOperator("acme", "ana@example.org"));
+        Assert.False(settings.IsOperator("", "ana@example.org"));
     }
 
     [Fact]
-    public void A_manager_sees_the_clients_named_beside_their_address()
+    public void A_dev_operator_is_one_only_by_the_workstations_own_sign_in()
     {
-        var settings = TwoCompanies();
+        var settings = OneCompany();
+        settings.DevOperator = "dev@localhost";
 
-        var ben = settings.Resolve("globex", "Ben@example.org");
-        Assert.Equal(Role.Manager, ben.Role);
-        Assert.Equal(["mailer"], ben.Clients);
-
-        var cho = settings.Resolve("globex", "cho@example.org");
-        Assert.Equal(["learning", "mailer"], cho.Clients);
-
-        // On both lists, the wider one wins.
-        settings.Companies["globex"].Operators.Add("ben@example.org");
-        Assert.True(settings.Resolve("globex", "ben@example.org").IsOperator);
+        Assert.True(settings.IsOperator("", "dev@localhost"));
+        Assert.False(settings.IsOperator("", "ana@example.org"));
+        Assert.False(settings.IsOperator("acme", "dev@localhost"));
     }
 
     [Fact]
-    public void A_listed_company_returns_to_a_path_that_names_it()
-    {
-        var globex = TwoCompanies().FindCompany("GLOBEX")!;
-
-        Assert.Equal("Globex Mail", globex.Name);
-        Assert.Equal("https://clip.example.org/api/auth/ticket/globex", globex.ReturnUrl);
-        Assert.Equal(
-            "https://sso.example.org/saml/globex/login?return="
-            + Uri.EscapeDataString("https://clip.example.org/api/auth/ticket/globex"),
-            globex.SignInUrl());
-    }
-
-    [Fact]
-    public void A_page_offers_only_the_companies_whose_people_come_back_to_its_host()
-    {
-        var settings = TwoCompanies();
-        settings.Companies["globex"].Broker.ReturnUrl = "https://clip.example.com/api/auth/ticket";
-
-        Assert.Equal(["acme"], settings.CompaniesFor("clip.example.org").Select(x => x.Handle));
-        Assert.Equal(["globex"], settings.CompaniesFor("CLIP.example.com").Select(x => x.Handle));
-
-        // A host no company returns to, such as a workstation's, is offered every company.
-        Assert.Equal(["acme", "globex"], settings.CompaniesFor("localhost").Select(x => x.Handle));
-        Assert.Equal(["acme", "globex"], settings.CompaniesFor(null).Select(x => x.Handle));
-    }
-
-    [Fact]
-    public void A_dev_operator_can_be_made_a_manager()
-    {
-        var settings = new OperatorSettings { DevOperator = "dev@localhost", DevManagerOf = ["Mailer"] };
-
-        var access = settings.Resolve("", "dev@localhost");
-        Assert.Equal(Role.Manager, access.Role);
-        Assert.Equal(["mailer"], access.Clients);
-
-        settings.DevManagerOf.Clear();
-        Assert.True(settings.Resolve("", "dev@localhost").IsOperator);
-        Assert.False(settings.Resolve("acme", "dev@localhost").IsAllowed);
-    }
-
-    [Fact]
-    public void The_settings_file_the_server_script_writes_is_read_as_two_companies()
+    public void The_list_is_read_from_the_settings_file()
     {
         const string json = """
             {
               "Clip": {
                 "Operators": {
-                  "Allowed": [],
+                  "Allowed": [ "ana@acme.example", "ben@acme.example" ],
                   "SessionSecret": "0123456789012345678901234567890123456789",
-                  "Broker": { "BaseUrl": "", "Company": "", "Audience": "", "ClientSecret": "", "ReturnUrl": "" },
-                  "Companies": {
-                    "acme": {
-                      "Name": "Acme",
-                      "Operators": [ "ana@acme.example" ],
-                      "Managers": {},
-                      "Broker": {
-                        "BaseUrl": "https://idp.example.org", "Audience": "clip-test",
-                        "ClientSecret": "one", "ReturnUrl": "https://clip.example.org/api/auth/ticket"
-                      }
-                    },
-                    "globex": {
-                      "Name": "Globex Mail",
-                      "Operators": [],
-                      "Managers": { "mailer": [ "ben@globex.example", "cho@globex.example" ] },
-                      "Broker": {
-                        "BaseUrl": "https://sso.example.org", "Audience": "clip-test",
-                        "ClientSecret": "two", "ReturnUrl": "https://clip.example.org/api/auth/ticket"
-                      }
-                    }
+                  "Broker": {
+                    "BaseUrl": "https://idp.example.org", "Company": "acme", "Audience": "clip-test",
+                    "ClientSecret": "one", "ReturnUrl": "https://clip.example.org/api/auth/ticket"
                   }
                 }
               }
@@ -205,43 +138,22 @@ public sealed class OperatorSessionTests
             .GetSection("Clip:Operators").Get<OperatorSettings>()!;
 
         Assert.Empty(settings.Problems("test"));
-        Assert.Equal(["acme", "globex"], settings.AllCompanies().Select(x => x.Handle));
-        Assert.True(settings.Resolve("acme", "ana@acme.example").IsOperator);
-        Assert.Equal(["mailer"], settings.Resolve("Globex", "BEN@globex.example").Clients);
-        Assert.False(settings.Resolve("acme", "ben@globex.example").IsAllowed);
-        Assert.Equal(
-            "https://clip.example.org/api/auth/ticket/globex", settings.FindCompany("globex")!.ReturnUrl);
+        Assert.True(settings.CanSignIn);
+        Assert.True(settings.IsOperator("acme", "ana@acme.example"));
+        Assert.True(settings.IsOperator("acme", "BEN@acme.example"));
+        Assert.False(settings.IsOperator("acme", "cho@acme.example"));
     }
 
-    internal static OperatorSettings TwoCompanies() => new()
+    /// <summary>One company, acme, with Ana and Ben on its list of operators.</summary>
+    internal static OperatorSettings OneCompany() => new()
     {
+        Allowed = ["ana@example.org", "ben@example.org"],
         SessionSecret = Secret,
         HomeUrl = "/home",
-        Companies =
+        Broker =
         {
-            ["acme"] = new CompanySettings
-            {
-                Broker =
-                {
-                    BaseUrl = "https://idp.example.org", Audience = "clip-test",
-                    ClientSecret = "acme-secret", ReturnUrl = "https://clip.example.org/api/auth/ticket"
-                },
-                Operators = ["ana@example.org"]
-            },
-            ["globex"] = new CompanySettings
-            {
-                Name = "Globex Mail",
-                Broker =
-                {
-                    BaseUrl = "https://sso.example.org", Audience = "clip-test",
-                    ClientSecret = "globex-secret", ReturnUrl = "https://clip.example.org/api/auth/ticket/"
-                },
-                Managers =
-                {
-                    ["mailer"] = ["ben@example.org", "cho@example.org"],
-                    ["learning"] = ["cho@example.org"]
-                }
-            }
+            BaseUrl = "https://idp.example.org", Company = "acme", Audience = "clip-test",
+            ClientSecret = "acme-secret", ReturnUrl = "https://clip.example.org/api/auth/ticket"
         }
     };
 
@@ -303,13 +215,13 @@ public sealed class OperatorSessionTests
         {
             Broker =
             {
-                BaseUrl = "https://idp.example.org/", Company = "acme", Audience = "clip-live",
+                BaseUrl = "https://idp.example.org/", Company = "Acme", Audience = "clip-live",
                 ClientSecret = "x", ReturnUrl = "https://clip.example.org/api/auth/ticket"
             }
         };
 
         Assert.Equal(
             "https://idp.example.org/saml/acme/login?return=https%3A%2F%2Fclip.example.org%2Fapi%2Fauth%2Fticket",
-            Assert.Single(settings.AllCompanies()).SignInUrl());
+            settings.Broker.SignInUrl());
     }
 }

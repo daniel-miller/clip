@@ -1,23 +1,10 @@
-export type Role = "operator" | "manager" | "none";
-
 export interface Session {
   email: string;
   /** The company signed in with. Empty for a workstation's own sign-in. */
   company: string;
-  role: Role;
-  /** The handles of the clients a manager sees. Empty for anyone else. */
-  clients: string[];
-  /** Whether the person sees every client and how the deployment is set up. */
+  /** Whether the person is on the list, and so sees everything. No access otherwise. */
   isOperator: boolean;
   environment: string;
-}
-
-/** What a workstation's own sign-in is looking at Clip as. Local development only. */
-export interface DevView {
-  /** Every client's handle. */
-  clients: string[];
-  /** The clients it manages now. Empty when it is an operator. */
-  managerOf: string[];
 }
 
 /** One configuration value. A secret's value is never sent: only whether it is set. */
@@ -41,12 +28,6 @@ export interface SettingOverride {
 export interface Settings {
   environment: string;
   settings: Setting[];
-}
-
-/** A company a person can sign in with. */
-export interface SignInCompany {
-  handle: string;
-  name: string;
 }
 
 export type DispatchState = "open" | "ready" | "held" | "completed" | "cancelled";
@@ -220,8 +201,6 @@ export interface Client {
   name: string;
   isEnabled: boolean;
   domains: string[];
-  /** The domains among them whose mail not sent through Clip the client's managers see. */
-  outsideMailDomains: string[];
   activeKeys: number;
   lastUsedAt: string | null;
   dispatches: number;
@@ -284,7 +263,7 @@ export interface Couriers {
   allowedRecipients: string[];
   /**
    * Clients' tags whose mail reaches its recipient past the allow-list, one message to a
-   * dispatch: configuration's, as each client's managers changed them. Only those in force.
+   * dispatch: configuration's, as operators changed them. Only those in force.
    */
   alwaysDeliver: AlwaysDeliverTag[];
   workerEnabled: boolean;
@@ -380,13 +359,12 @@ export interface About {
     serverTime: string;
     timezone: string;
   };
-  /** Every company people sign in with, and the operators listed under it. */
-  companies: { handle: string; name: string; operators: string[] }[];
+  /** The addresses that may look at this deployment. */
+  operators: string[];
   session: {
     email: string;
     /** The company signed in with. Empty for a workstation's own sign-in. */
     company: string;
-    role: Role;
     lifetimeHours: number;
     expiresAt: string | null;
   };

@@ -144,7 +144,7 @@ Each environment's settings and secrets are variables of the Octopus project, sc
 environment. Octopus writes them into the `appsettings.json` of the API and of the CLI, so the
 two always reach the same database. It fills only the keys that `config/appsettings.json`
 declares, which is why the committed file declares every one of them empty. A list or an
-object, such as `Clip:Couriers:Mailgun:Domains` or `Clip:Operators:Companies`, is one variable
+object, such as `Clip:Couriers:Mailgun:Domains` or `Clip:Operators:Allowed`, is one variable
 whose value is JSON.
 
 🔒 marks a value that holds a secret. It does not mean the variable is marked sensitive in
@@ -164,9 +164,14 @@ key in the list. Keep every variable plain while Clip is still changing often (d
 | `Clip:Couriers:Mailgun:Domains` | 🔒 One `{ Domain, ApiKey }` per sending domain, all in one Mailgun account |
 | `Clip:Couriers:Mailgun:WebhookSigningKey` | 🔒 The HTTP webhook signing key of that Mailgun account. Without it every delivery event is refused |
 | `Clip:Couriers:AllowedRecipients` | Addresses and `@domains` mail may really reach. Empty on live |
-| `Clip:Couriers:AlwaysDeliver` | One `{ Client, Tag }` per kind of mail that reaches its recipient past `AllowedRecipients`, one message to a dispatch. These are the defaults; a client's managers add and take away tags on its page. Empty on live |
+| `Clip:Couriers:AlwaysDeliver` | One `{ Client, Tag }` per kind of mail that reaches its recipient past `AllowedRecipients`, one message to a dispatch. These are the defaults; an operator adds and takes away tags on the client's page. Empty on live |
 | `Clip:Operators:SessionSecret` | 🔒 At least 32 characters. Signs the session cookie |
-| `Clip:Operators:Companies` | 🔒 Who may look at Clip and how they sign in. See "Letting people sign in" |
+| `Clip:Operators:Allowed` | Who may look at Clip, as `["someone@acme.example"]`. See "Letting people sign in" |
+| `Clip:Operators:Broker:Company` | The handle, in the broker, of the company whose people sign in |
+| `Clip:Operators:Broker:BaseUrl` | The broker, as `https://sso.acme.example` |
+| `Clip:Operators:Broker:Audience` | This environment's name in the broker's configuration, as `clip-test` |
+| `Clip:Operators:Broker:ReturnUrl` | `https://<host>/api/auth/ticket` |
+| `Clip:Operators:Broker:ClientSecret` | 🔒 The secret the broker holds for that audience |
 | `Clip:Health:Volumes` | Drives that must keep `MinFreeGigabytes` (5) free, as `["C:\\"]`. E: is checked through the attachments folder |
 | `Clip:Worker:RetainDays` | Days after a dispatch finishes before its bodies and files are removed. 30 |
 
@@ -179,8 +184,8 @@ log file is not open yet when configuration fails.
 - [ ] **Test.** Set `Active` to `mailgun`, add the domains and their keys, and list the test
   mailboxes in `AllowedRecipients`. Mail to anyone else is shredded and recorded as `shredded`.
   Add an `AlwaysDeliver` rule for each kind of mail a real person asks for on test, such as a
-  password reset, by the client's handle and the tag it sends. A client's managers can change
-  these later on its page without a restart.
+  password reset, by the client's handle and the tag it sends. An operator can change
+  these later on the client's page without a restart.
 - [ ] **Live.** The same, with `AllowedRecipients` left empty.
 - [ ] **Use keys that have never been in git.** A Mailgun key an application once committed is
   in its history for good. Give Clip fresh ones.
@@ -217,57 +222,26 @@ deployment, with a host name, database and settings of its own. The value of
 
 ### Letting people sign in
 
-People sign in through their own company's identity provider, by way of that company's SAML
-broker, and Clip is told an address and which company vouched for it. There are two kinds of
-access, and both are lists in each company's entry of `Clip:Operators:Companies`:
+People sign in through one company's identity provider, by way of its SAML broker, and Clip is
+told an address and the company that vouched for it. An address in `Clip:Operators:Allowed` is
+an operator, who sees and may change everything on this deployment, across every client.
+Anyone else who signs in is told they have no access.
 
-| List | Sees |
-| --- | --- |
-| `Operators` | Every client's dispatches, shredded mail, clients and couriers |
-| `Managers:<client>` | That client's dispatches, deliveries and shredded mail, and the client's own row with its keys. Holds, releases, cancels and retries mail, renames the client, takes sending domains away and deletes a revoked key. Anything else answers 404 |
+There is nothing in between, so clients whose people must not see each other's mail need a
+deployment each. A second company needs one too.
 
-An address is believed only from the company it is listed under. One company's identity
-provider cannot vouch for a person on another company's list.
-
-The value of `Clip:Operators:Companies` for a test environment with two companies, each
-behind its own broker, with made-up addresses:
-
-```json
-{
-  "acme": {
-    "Name": "Acme",
-    "Operators": ["someone@acme.example"],
-    "Broker": {
-      "BaseUrl": "https://sso.acme.example",
-      "Audience": "clip-test",
-      "ClientSecret": "<the secret sso.acme.example holds for clip-test>",
-      "ReturnUrl": "https://test-clip.example.org/api/auth/ticket"
-    }
-  },
-  "globex": {
-    "Name": "Globex",
-    "Managers": { "mailer": ["one@globex.example", "two@globex.example"] },
-    "Broker": {
-      "BaseUrl": "https://sso.globex.example",
-      "Audience": "clip-test",
-      "ClientSecret": "<the secret sso.globex.example holds for clip-test>",
-      "ReturnUrl": "https://test-clip.example.org/api/auth/ticket"
-    }
-  }
-}
-```
-
-- [ ] **Each broker knows the audience.** In the broker's own configuration, the audience
-  `clip-<env>` has the company's `ClientSecret` above, character for character, and a return
-  URL prefix of `https://<host>/api/auth/ticket`.
+- [ ] **List the people.** Set `Clip:Operators:Allowed`. An address taken off the list loses
+  its access at once, with the deployment that carries the change.
+- [ ] **The broker knows the audience.** In the broker's own configuration, the audience
+  `clip-<env>` has the same `ClientSecret`, character for character, and a return URL prefix
+  of `https://<host>/api/auth/ticket`.
 - [ ] **A secret that differs** shows as "This sign-in could not be completed" after the
   identity provider, and as a rejected ticket redemption for audience `clip-<env>` in the
   broker's log.
-- [ ] **Prove it.** Open the web app, choose a company, sign in, and
-  `https://<host>/api/auth/session` names you with your `role` and, for a manager, `clients`.
+- [ ] **Prove it.** Open the web app, sign in, and `https://<host>/api/auth/session` names you
+  with `isOperator` true.
 
 `Clip:Operators:DevOperator` must stay blank on a server. The API refuses to start otherwise.
-On a workstation, `DevManagerOf` with a client's handle makes the dev sign-in a manager.
 
 ### Clients and keys
 

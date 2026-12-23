@@ -165,10 +165,7 @@ export function ShreddedPage() {
                 : `${total.toLocaleString()} ${total === 1 ? "message" : "messages"} accepted and not sent, newest first`)}
           </span>
         }
-        restricted={[
-          "An operator sees every shredded message, courier tests included.",
-          "A manager sees only the shredded mail of the clients they manage.",
-        ]}
+        restricted={["An operator sees every shredded message, courier tests included."]}
       />
 
       <SearchCard>

@@ -34,7 +34,6 @@ import {
   SearchEmpty,
   type GridColumn,
 } from "@/components/SearchPage";
-import { useSession } from "@/hooks/useSession";
 import { api, post, problemMessage } from "@/lib/api";
 import { formatAbsolute, formatDate, formatRelative } from "@/lib/dates";
 import { count, plural } from "@/lib/status";
@@ -55,14 +54,11 @@ function Absent({ children }: { children: React.ReactNode }) {
 
 /**
  * One client, the tags of its mail that are always delivered, and its keys. A key is what lets a
- * program send mail as the client, so only an operator issues or revokes one. A manager sees the
- * list, for the clients they manage, and deletes a key from it once it is revoked. A manager
- * changes the always-delivered tags of a client they manage, as an operator does.
+ * program send mail as the client.
  */
 export function ClientPage() {
   const { handle = "" } = useParams();
   const queryClient = useQueryClient();
-  const isOperator = useSession().data?.isOperator ?? false;
   const [issuing, setIssuing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [revoking, setRevoking] = useState<ClientKey | null>(null);
@@ -146,7 +142,7 @@ export function ClientPage() {
               <Button variant="outline" onClick={() => setEditing(true)}>
                 Edit client
               </Button>
-              {isOperator && <Button onClick={() => setIssuing(true)}>Issue a key</Button>}
+              <Button onClick={() => setIssuing(true)}>Issue a key</Button>
             </>
           }
         />
@@ -168,13 +164,8 @@ export function ClientPage() {
                   <Absent>none</Absent>
                 ) : (
                   client.domains.map((domain) => (
-                    <span key={domain} className="block">
-                      <span className="font-mono">{domain}</span>
-                      {client.outsideMailDomains.includes(domain) && (
-                        <span className="text-muted-foreground block text-xs">
-                          Managers see all of its mail
-                        </span>
-                      )}
+                    <span key={domain} className="block font-mono">
+                      {domain}
                     </span>
                   ))
                 ),
@@ -249,7 +240,7 @@ export function ClientPage() {
                               Delete
                             </Button>
                           </span>
-                        ) : isOperator ? (
+                        ) : (
                           <Button
                             variant="outline"
                             size="sm"
@@ -260,8 +251,6 @@ export function ClientPage() {
                           >
                             Revoke
                           </Button>
-                        ) : (
-                          <Badge variant="secondary">Live</Badge>
                         )}
                       </div>
                     </GridRow>
@@ -311,13 +300,7 @@ export function ClientPage() {
 
       <IssueKeyDialog handle={handle} open={issuing} onClose={() => setIssuing(false)} />
 
-      {editing && (
-        <EditClientDialog
-          client={client}
-          isOperator={isOperator}
-          onClose={() => setEditing(false)}
-        />
-      )}
+      {editing && <EditClientDialog client={client} onClose={() => setEditing(false)} />}
     </PageContainer>
   );
 }
@@ -325,38 +308,22 @@ export function ClientPage() {
 const HANDLE_SHAPE = /^[a-z][a-z0-9-]*$/;
 
 /**
- * Changes a client's name, handle and sending domains in one go. An operator changes all three.
- * A manager changes the name and takes domains away: the handle is what ties a manager to the
- * client, and a domain is what stops one client sending as another, so both are an operator's.
+ * Changes a client's name, handle and sending domains in one go.
  *
  * Mounted only while it is open, so it always starts from the client as it stands.
  */
-function EditClientDialog({
-  client,
-  isOperator,
-  onClose,
-}: {
-  client: Client;
-  isOperator: boolean;
-  onClose: () => void;
-}) {
+function EditClientDialog({ client, onClose }: { client: Client; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(client.name);
   const [handle, setHandle] = useState(client.handle);
   const [domains, setDomains] = useState(client.domains);
-  const [outside, setOutside] = useState(client.outsideMailDomains);
   const [adding, setAdding] = useState("");
 
   const newHandle = handle.trim();
   const renamed = newHandle !== client.handle;
   const removed = client.domains.filter((domain) => !domains.includes(domain));
   const candidate = adding.trim().toLowerCase();
-  // A domain being taken away cannot stay open.
-  const open = outside.filter((domain) => domains.includes(domain)).sort();
-  const reopened =
-    open.length !== client.outsideMailDomains.length ||
-    open.some((domain) => !client.outsideMailDomains.includes(domain));
 
   const save = useMutation({
     mutationFn: () =>
@@ -365,9 +332,8 @@ function EditClientDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
-          handle: isOperator ? newHandle : undefined,
+          handle: newHandle,
           domains,
-          outsideMailDomains: isOperator ? open : undefined,
         }),
       }),
     onSuccess: (edited) => {
@@ -396,8 +362,7 @@ function EditClientDialog({
     name.trim() === client.name &&
     !renamed &&
     domains.length === client.domains.length &&
-    removed.length === 0 &&
-    !reopened;
+    removed.length === 0;
 
   const invalid = name.trim() === "" || !HANDLE_SHAPE.test(newHandle);
 
@@ -414,9 +379,7 @@ function EditClientDialog({
           <DialogHeader>
             <DialogTitle>Edit client</DialogTitle>
             <DialogDescription>
-              {isOperator
-                ? "A change is in force from the client's next request."
-                : "You can rename the client and take sending domains away. Its handle and new domains are changed by an operator."}
+              A change is in force from the client&apos;s next request.
             </DialogDescription>
           </DialogHeader>
 
@@ -433,32 +396,30 @@ function EditClientDialog({
             />
           </div>
 
-          {isOperator && (
-            <div className="space-y-1.5">
-              <label htmlFor="client-handle" className="text-sm font-medium">
-                Handle
-              </label>
-              <Input
-                id="client-handle"
-                value={handle}
-                maxLength={100}
-                className="font-mono"
-                spellCheck={false}
-                autoCapitalize="none"
-                onChange={(event) => setHandle(event.target.value)}
-              />
-              <p className="text-muted-foreground text-xs">
-                Lowercase letters, digits and hyphens, starting with a letter
+          <div className="space-y-1.5">
+            <label htmlFor="client-handle" className="text-sm font-medium">
+              Handle
+            </label>
+            <Input
+              id="client-handle"
+              value={handle}
+              maxLength={100}
+              className="font-mono"
+              spellCheck={false}
+              autoCapitalize="none"
+              onChange={(event) => setHandle(event.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Lowercase letters, digits and hyphens, starting with a letter
+            </p>
+            {renamed && (
+              <p className="text-warning text-xs">
+                The server&apos;s configuration names this handle for the client&apos;s default
+                always-delivered tags. Rename it there too, or they stop applying to this client.
+                Tags changed on this page follow the client.
               </p>
-              {renamed && (
-                <p className="text-warning text-xs">
-                  The server&apos;s configuration names this handle for the client&apos;s managers
-                  and its default always-delivered tags. Rename it there too, or they stop applying
-                  to this client. Tags changed on this page follow the client.
-                </p>
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="space-y-1.5">
             <span className="text-sm font-medium">Sending domains</span>
@@ -479,29 +440,6 @@ function EditClientDialog({
                         >
                           {domain}
                         </span>
-                        {/* Reading a domain's other mail is not sending from it, so it is asked
-                            for apart, and only an operator answers. */}
-                        {kept && isOperator && (
-                          <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                            <input
-                              type="checkbox"
-                              checked={outside.includes(domain)}
-                              onChange={(event) =>
-                                setOutside(
-                                  event.target.checked
-                                    ? [...outside, domain]
-                                    : outside.filter((d) => d !== domain),
-                                )
-                              }
-                            />
-                            Managers see all mail from {domain}
-                          </label>
-                        )}
-                        {kept && !isOperator && outside.includes(domain) && (
-                          <span className="text-muted-foreground block text-xs">
-                            Managers see all of its mail
-                          </span>
-                        )}
                       </span>
                       <Button
                         type="button"
@@ -523,40 +461,37 @@ function EditClientDialog({
               </ul>
             )}
 
-            {isOperator && (
-              <div className="flex gap-2">
-                <Input
-                  aria-label="Domain to add"
-                  value={adding}
-                  maxLength={253}
-                  placeholder="mg.example.org"
-                  className="font-mono"
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  onChange={(event) => setAdding(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    addDomain();
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={addDomain}
-                  disabled={candidate === "" || domains.includes(candidate)}
-                >
-                  Add
-                </Button>
-              </div>
-            )}
+            <div className="flex gap-2">
+              <Input
+                aria-label="Domain to add"
+                value={adding}
+                maxLength={253}
+                placeholder="mg.example.org"
+                className="font-mono"
+                spellCheck={false}
+                autoCapitalize="none"
+                onChange={(event) => setAdding(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  addDomain();
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={addDomain}
+                disabled={candidate === "" || domains.includes(candidate)}
+              >
+                Add
+              </Button>
+            </div>
 
             {removed.length > 0 && (
               <p className="text-warning text-xs">
                 Mail the client submits from{" "}
                 {removed.length === 1 ? "a removed domain" : "the removed domains"} is refused from
                 its next request.
-                {!isOperator && " Only an operator can give a domain back."}
               </p>
             )}
           </div>

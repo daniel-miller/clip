@@ -68,7 +68,7 @@ builder.Services.AddSingleton(settings.Couriers);
 builder.Services.AddSingleton<ISettingOverrideStore, SettingOverrideStore>();
 builder.Services.AddSingleton<ActiveCourier>();
 
-// A client's managers change which of its mail reaches its recipient past the allow-list. The
+// Operators change which of its mail reaches its recipient past the allow-list. The
 // changes are kept in the database, over configuration's rules.
 builder.Services.AddSingleton<IAlwaysDeliverStore, AlwaysDeliverStore>();
 builder.Services.AddSingleton<AlwaysDeliverRules>();
@@ -114,17 +114,11 @@ builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
 
-    // Signed in is not enough. The address has to be on one of the lists under
-    // Clip:Operators, which are read on every request: an operator's for everything, an
-    // operator's or a manager's for the mail itself.
+    // Signed in is not enough. The address has to be on the list at Clip:Operators:Allowed,
+    // which is read on every request.
     options.AddPolicy(OperatorAuthenticationHandler.Policy, policy => policy
         .AddAuthenticationSchemes(OperatorAuthenticationHandler.SchemeName)
-        .RequireClaim(
-            OperatorAuthenticationHandler.RoleClaim, OperatorAuthenticationHandler.OperatorRole));
-
-    options.AddPolicy(OperatorAuthenticationHandler.StaffPolicy, policy => policy
-        .AddAuthenticationSchemes(OperatorAuthenticationHandler.SchemeName)
-        .RequireClaim(OperatorAuthenticationHandler.RoleClaim));
+        .RequireClaim(OperatorAuthenticationHandler.OperatorClaim));
 });
 
 // Operators sign in through the SAML broker. The timeout bounds the one back-channel call a

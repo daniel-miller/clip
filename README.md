@@ -79,93 +79,62 @@ It also says which courier carries this deployment's mail, an operator's choice 
 `nobody` (the shredder), `allowed` (only the deployment's allowed recipients) or `everyone`.
 A client that must not email real people from a test environment can check it first. When the
 answer is `allowed`, `alwaysDelivered` lists the client's own tags that reach their recipient
-anyway, as its managers have changed them (see "Mail a real person asks for" below).
+anyway, as operators have changed them (see "Mail a real person asks for" below).
 
-## Operators and managers
+## Operators
 
 A person looks at Clip through a second door, separate from the client keys. A client key
 opens no operator endpoint, and a person's session submits no mail.
 
-Clip holds no passwords. `GET /auth/sign-in?company=<handle>` sends the browser to that
-company's SAML broker, the person signs in with their own identity provider, and the broker
-returns them to `GET /auth/ticket/<handle>` with a single-use ticket. Clip exchanges the
-ticket for an email address on a server-to-server call and sets a signed session cookie that
-carries the address and the company. `GET /auth/companies` lists the companies for the sign-in
-page.
+Clip holds no passwords. `GET /auth/sign-in` sends the browser to a SAML broker, the person
+signs in with their company's identity provider, and the broker returns them to
+`GET /auth/ticket` with a single-use ticket. Clip exchanges the ticket for an email address on
+a server-to-server call and sets a signed session cookie that carries the address and the
+company.
 
-What that address may see is decided by the lists under `Clip:Operators:Companies`, which are
-read on every request, so taking an address off a list ends its access at once.
-
-- **An operator** sees every client's dispatches and shredded mail, the clients and the couriers.
-- **A manager** sees the dispatches, deliveries and shredded mail of the clients named beside
-  their address, and may hold, release, cancel and retry them. Of the client itself they see
-  its keys, delete a revoked key, change its name and take sending domains away. Any other client's mail answers
-  404, exactly as mail that does not exist would.
-- **A domain's other mail is opened to managers one domain at a time.** A courier reports every
-  message on a sending domain, including mail an application sent to the courier without
-  Clip. Those events match no delivery, so they are no client's, and only an operator sees
-  them. On a client's page an operator can tick "Managers see all mail from" beside a domain
-  the client has; from then on that client's managers see the domain's unmatched events too.
-  Being let to send from a domain does not open it, and an event that matched another
-  client's delivery stays that client's. Open a domain only when it carries one application's
-  mail.
-- **An address is believed only from its own company.** One company's identity provider
-  cannot vouch for a person on another company's list.
+A deployment has one company and one list of people, `Clip:Operators:Allowed`. An address on
+the list is an operator, who sees and may change everything, across every client. Anyone else
+who signs in is told they have no access. The list is read on every request, so taking an
+address off it ends its access at once. Clients that must not see each other's mail need
+separate deployments.
 
 ```json
 {
   "Clip": {
     "Operators": {
+      "Allowed": ["someone@acme.example"],
       "SessionSecret": "...",
-      "Companies": {
-        "acme": {
-          "Name": "Acme",
-          "Operators": ["someone@acme.example"],
-          "Managers": { "mailer": ["other@acme.example"] },
-          "Broker": {
-            "BaseUrl": "https://idp.example.org",
-            "Audience": "clip-test",
-            "ClientSecret": "...",
-            "ReturnUrl": "https://clip.example.org/api/auth/ticket"
-          }
-        }
+      "Broker": {
+        "Company": "acme",
+        "BaseUrl": "https://idp.example.org",
+        "Audience": "clip-test",
+        "ClientSecret": "...",
+        "ReturnUrl": "https://clip.example.org/api/auth/ticket"
       }
     }
   }
 }
 ```
 
-Each broker has to know the audience too: its own configuration lists `clip-test` with the
-same client secret and a return URL prefix that `ReturnUrl` sits under. The company's handle
-is added to `ReturnUrl` as one more segment when the broker is asked to come back.
-
-One company can also be set the older way, with `Clip:Operators:Broker` (which then names its
-`Company`) and its operators in `Clip:Operators:Allowed`. That company has no managers.
+`Company` is the company's handle in the broker, and an address is believed only from that
+company. The broker has to know the audience too: its own configuration lists `clip-test` with
+the same client secret and a return URL prefix that `ReturnUrl` sits under.
 
 On a workstation there is no identity provider. Set `Clip:Operators:DevOperator` to an address
 in `appsettings.work.json` and `GET /auth/sign-in` signs that address in without asking, as an
-operator, or as a manager of the clients in `DevManagerOf`. The API refuses to start with
-`DevOperator` set anywhere but the Local environment.
+operator. The API refuses to start with `DevOperator` set anywhere but the Local environment.
 
-That sign-in can also change what it is without a restart: the account menu in the web app
-lists "View as", with the operator and a manager of each client. The choice is held in the
-API's memory (`GET` and `PUT /auth/dev-view`), so it applies to every browser on the
-workstation and goes back to `DevManagerOf` when the API restarts. Both routes answer 404 to
-anyone who signed in with a company.
-
-What a signed-in person can read. An operator reads it across every client, a manager within
-their own, shredded mail included: a manager is shown only the shredded messages whose
-delivery belongs to a client they manage. Couriers are an operator's only:
+What an operator can read, across every client:
 
 | Request | Answers with |
 | --- | --- |
-| `GET /auth/session` | Who is signed in, with their `role` and a manager's `clients`. 401 when nobody is |
+| `GET /auth/session` | Who is signed in, and whether they are an operator (`isOperator`). 401 when nobody is |
 | `GET /operator/dashboard` | The home page's numbers. The dispatches submitted in the last `days` days (1 to 90, 1 unless asked) with their messages by status, overall and by client. Whatever the window, the dispatches held and open, the messages waiting, when the oldest due one became due, and when a message was last sent |
 | `GET /operator/dispatches` | Dispatches, newest first. Filters: `state`, `client`, `search`; pages with `page` and `pageSize` (25 unless asked), and answers the `total` |
 | `GET /operator/dispatches/{id}` | One dispatch with its counts |
 | `GET /operator/dispatches/{id}/deliveries` | Its deliveries, in the order submitted. Filters: `status`, `address`; pages with `page` and `pageSize` (25 unless asked), and answers the `total` |
 | `GET /operator/deliveries/{id}/events` | What the courier reported about one delivery |
-| `GET /operator/events` | What the couriers reported, newest first, each with the dispatch and client it is about. Filters: `type`, `client`, `search` (recipient, domain, queue, what it was sent with, courier message id or reason) and `matched` (`false` for events about mail not sent through this Clip, which an operator is shown, and a manager on a domain opened to their client); pages with `page` and `pageSize` (25 unless asked), and answers the `total` and `oldestAt`, when Clip received the oldest that matches |
+| `GET /operator/events` | What the couriers reported, newest first, each with the dispatch and client it is about. Filters: `type`, `client`, `search` (recipient, domain, queue, what it was sent with, courier message id or reason) and `matched` (`false` for events about mail not sent through this Clip); pages with `page` and `pageSize` (25 unless asked), and answers the `total` and `oldestAt`, when Clip received the oldest that matches |
 | `GET /operator/events/queues` | The parts of the queue names among the events, each with its name from `Clip:Couriers:Mailgun:QueueParts` and the values seen. Filter the list by them with `queue1` and `queue2` |
 | `GET /operator/events/{id}` | One event, with what the courier sent while that is kept |
 | `GET /operator/deliveries/{id}/message` | The message that delivery carries: sender, recipient, subject and body |
@@ -173,15 +142,15 @@ delivery belongs to a client they manage. Couriers are an operator's only:
 | `GET /operator/shredded/queues` | The parts of the queue names among the shredded mail, as `GET /operator/events/queues` gives them for events |
 | `GET /operator/shredded/{name}` | One shredded message, as the file that was written |
 | `GET /operator/clients` | The clients, their domains and when a key was last used |
-| `GET /diagnostic/settings` | Every configuration value the API read. A secret says only whether it is set. Operators only |
+| `GET /diagnostic/settings` | Every configuration value the API read. A secret says only whether it is set |
 | `GET /operator/couriers` | The active courier, the one configuration names, the Mailgun domains and the allow-list. Never a key |
-| `GET /operator/couriers/active` | The active courier, the one configuration names, who chose it in its place and when, and the couriers that may be chosen. Operators only |
-| `GET /operator/clients/{handle}/keys` | A client's keys by prefix and label, live ones first. Never a secret. A manager sees their own clients' |
-| `GET /operator/clients/{handle}/always-deliver` | The client's always-delivered tags: configuration's, each one taken away, and each one added, with who changed it and when. Also `mailReaches`, since the tags only matter while it is `allowed`. A manager sees their own clients' |
+| `GET /operator/couriers/active` | The active courier, the one configuration names, who chose it in its place and when, and the couriers that may be chosen |
+| `GET /operator/clients/{handle}/keys` | A client's keys by prefix and label, live ones first. Never a secret |
+| `GET /operator/clients/{handle}/always-deliver` | The client's always-delivered tags: configuration's, each one taken away, and each one added, with who changed it and when. Also `mailReaches`, since the tags only matter while it is `allowed` |
 
-Signed in and on no list answers 403, as does a manager asking for an operator's page. `POST /auth/sign-out` ends the session.
+Signed in and not on the list answers 403. `POST /auth/sign-out` ends the session.
 
-What an operator can change on any client's dispatch, and a manager on their own clients':
+What an operator can change on any client's dispatch:
 
 | Route | Purpose |
 |---|---|
@@ -192,23 +161,19 @@ What an operator can change on any client's dispatch, and a manager on their own
 | `POST /operator/deliveries/{id}/cancel` | Cancel one delivery that is still waiting |
 | `POST /operator/deliveries/{id}/retry` | Send one failed or rejected delivery again, bounced mail included |
 
-A client is edited on its page in the web app. An operator changes its name, its handle and
-its sending domains. A manager changes the name of a client they manage and takes sending
-domains away from it; asking for a new handle, a domain the client does not have, or a change
-to which domains are open to managers answers 403, and a client they do not manage answers
-404.
+An operator edits a client on its page in the web app: its name, its handle and its sending
+domains.
 
 | Route | Purpose |
 |---|---|
-| `PUT /operator/clients/{handle}` | Edit a client, `{ "name": "...", "handle": "...", "domains": ["..."], "outsideMailDomains": ["..."] }`. A handle left out stays as it is; a domain left out is taken away. `outsideMailDomains` names the domains among them whose mail not sent through Clip the client's managers see; left out, each stays as it is |
+| `PUT /operator/clients/{handle}` | Edit a client, `{ "name": "...", "handle": "...", "domains": ["..."] }`. A handle left out stays as it is; a domain left out is taken away |
 
-A new handle is not carried into configuration: rename the client under
-`Clip:Operators:Companies:<company>:Managers` and in `Clip:Couriers:AlwaysDeliver` as well, or
-its managers lose sight of it and its configured always-deliver rules stop applying. Tags
-changed on the client's page are kept by the client's id, so those follow it.
+A new handle is not carried into configuration: rename the client in
+`Clip:Couriers:AlwaysDeliver` as well, or its configured always-deliver rules stop applying.
+Tags changed on the client's page are kept by the client's id, so those follow it.
 
-An operator changes any client's always-delivered tags, and a manager those of a client they
-manage, on the client's page (see "Mail a real person asks for" below):
+An operator also changes a client's always-delivered tags there (see "Mail a real person asks
+for" below):
 
 | Route | Purpose |
 |---|---|
@@ -220,7 +185,7 @@ An operator also issues and revokes clients' keys, on each client's page in the 
 |---|---|
 | `POST /operator/clients/{handle}/keys` | Issue a key, `{ "label": "..." }`. The answer holds the whole key, once, and is not cached |
 | `POST /operator/clients/{handle}/keys/{prefix}/revoke` | Revoke a key. It is refused from the next request |
-| `DELETE /operator/clients/{handle}/keys/{prefix}` | Delete a revoked key and its record for good. A live key answers 409. A manager may, for their own clients |
+| `DELETE /operator/clients/{handle}/keys/{prefix}` | Delete a revoked key and its record for good. A live key answers 409 |
 
 Each answers the dispatch or the delivery as it now stands. Asking for the state something
 is already in answers 200 and changes nothing; a change that cannot be made answers 409 and
@@ -318,7 +283,7 @@ at run time is one that gets opened by accident.
 | `PUT /operator/couriers/active` | Choose a courier, `{ "courier": "shredder" }`. Naming configuration's own goes back to it. 400 for a name that is no courier, 422 for one that would reach more people than configuration's |
 | `DELETE /operator/couriers/active` | Go back to the courier configuration names |
 
-Both are an operator's only and need the web app's header. The choice is a row in
+Both need the web app's header. The choice is a row in
 `setting_override`, and each change is logged with who made it. Mail shredded meanwhile stays
 shredded: switching back sends only what is still waiting.
 
@@ -362,10 +327,9 @@ Client and tag are matched without regard to case.
 The couriers page lists the rules. A rule with no client or no tag stops the API at startup, and
 the rules change nothing while `AllowedRecipients` is empty.
 
-These rules are the defaults. The people who know which of a client's mail a real person asks
-for are its managers, so a manager changes them on the client's page, as an operator can for any
-client: adding a tag, or taking one of configuration's away. A change holds from the worker's
-next pass and through a restart, without touching configuration. It is a row in
+These rules are the defaults. An operator changes them for a client on the client's page:
+adding a tag, or taking one of configuration's away. A change holds from the worker's next
+pass and through a restart, without touching configuration. It is a row in
 `client_always_deliver`, so a rule added to configuration later still applies to a client that
 was changed, and a change follows the client through a new handle.
 
@@ -377,10 +341,9 @@ it, which is why a tag belongs here only for mail a person asks for themselves.
 
 ### Why a message was sent or shredded
 
-Someone testing sees one message arrive and another not, and a manager cannot open the couriers
-page to find out why. So each delivery records its reason, and the web app shows it to operators
-and managers alike: beside each recipient on a dispatch's page, in the delivery panel, and on the
-shredded mail page.
+Someone testing sees one message arrive and another not, and needs to know why. So each delivery
+records its reason, and the web app shows it beside each recipient on a dispatch's page, in the
+delivery panel, and on the shredded mail page.
 
 | `reason` | The message was | Because | `reasonDetail` |
 |---|---|---|---|

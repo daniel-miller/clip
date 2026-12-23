@@ -13,13 +13,11 @@ describe("EventsPage", () => {
   const operator: Session = {
     email: "ana@example.org",
     company: "acme",
-    role: "operator",
-    clients: [],
     isOperator: true,
     environment: "Local",
   };
 
-  const clients: Partial<Client>[] = [{ handle: "mailer", name: "Mailer", outsideMailDomains: [] }];
+  const clients: Partial<Client>[] = [{ handle: "mailer", name: "Mailer" }];
 
   const bounced: ReportedEvent = {
     eventId: "11111111-1111-1111-1111-111111111111",
@@ -217,39 +215,5 @@ describe("EventsPage", () => {
     show("/events/missing");
 
     expect(await screen.findByText("Event not found")).toBeInTheDocument();
-  });
-
-  it("offers a manager no filter for mail that is not theirs", async () => {
-    serve([bounced], { ...operator, role: "manager", isOperator: false, clients: ["mailer"] });
-    show("/events");
-
-    expect(await screen.findByText("reader@example.org")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Mail" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Client" })).not.toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Event" })).toBeInTheDocument();
-
-    // The count says whose mail it counts, because an operator's total is a different one.
-    expect(
-      screen.getByText(
-        "1 event about mail Mailer sent through Clip since 2026-12-14, newest first",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("tells a manager which domain's other mail they see, and lets them pick it out", async () => {
-    serve(
-      [bounced, { ...stray, domain: "mg.example.org" }],
-      { ...operator, role: "manager", isOperator: false, clients: ["mailer"] },
-      [{ handle: "mailer", name: "Mailer", outsideMailDomains: ["mg.example.org"] }],
-    );
-    show("/events");
-
-    expect(await screen.findByText("stranger@example.org")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "2 events about mail Mailer sent through Clip and all mail from mg.example.org since 2026-12-05, newest first",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Mail" })).toBeInTheDocument();
   });
 });

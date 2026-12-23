@@ -18,9 +18,6 @@ namespace Clip.Api.Tests;
 /// and a real database, with the brokers stood in for. A key issued here is then presented as a
 /// program would present it. Each test is a no-op on a machine without Postgres.
 /// </summary>
-/// <remarks>
-/// Ana is an operator, listed under acme. Ben manages the mailer client, listed under globex.
-/// </remarks>
 public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
 {
     private readonly DispatchDatabase _database;
@@ -40,7 +37,7 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
             services.AddSingleton<TimeProvider>(new TestClock());
             services.AddSingleton<ICourierSource>(new FakeCourier());
             services.AddSingleton(new WorkerSettings { BatchSize = 10, Concurrency = 2, ImmediateMax = 0 });
-            services.AddSingleton(OperatorSessionTests.TwoCompanies());
+            services.AddSingleton(OperatorSessionTests.OneCompany());
             services.AddSingleton(new CourierSettings());
             services.AddSingleton<ITicketRedeemer>(new FakeTicketRedeemer());
         }));
@@ -52,7 +49,7 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     public async Task An_issued_key_is_shown_once_and_works_at_once()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         var response = await Post(ana, "operator/clients/mailer/keys", new { label = "  Mailer Development  " });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -76,7 +73,7 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     public async Task A_revoked_key_is_refused_from_the_next_request_and_stays_listed()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
         var key = await Issue(ana, "mailer", "to be revoked");
         var program = AsProgram(key.Key);
         Assert.Equal(HttpStatusCode.OK, (await program.GetAsync("me")).StatusCode);
@@ -100,7 +97,7 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     public async Task A_revoked_key_can_be_deleted_and_a_live_one_cannot()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
         var key = await Issue(ana, "mailer", "to be deleted");
         var path = $"operator/clients/mailer/keys/{key.Summary.Prefix}";
 
@@ -128,7 +125,7 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     public async Task A_key_is_revoked_only_through_its_own_client()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
         var key = await Issue(ana, "learning", "belongs to learning");
 
         Assert.Equal(
@@ -142,7 +139,7 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     public async Task A_key_needs_a_label_and_a_client_that_exists()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(ana, "operator/clients/mailer/keys", new { label = " " })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(ana, "operator/clients/mailer/keys", new { label = new string('x', 101) })).StatusCode);
@@ -151,52 +148,30 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     }
 
     [Fact]
-    public async Task A_manager_sees_their_own_clients_keys_and_deletes_only_a_revoked_one()
+    public async Task Someone_who_is_not_on_the_list_has_no_part_in_a_clients_keys()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
-        var key = await Issue(ana, "mailer", "not for managers");
-        await Issue(ana, "learning", "another client's");
+        var ana = await SignedIn("ticket-ana");
+        var key = await Issue(ana, "mailer", "not for strangers");
+        var path = $"operator/clients/mailer/keys/{key.Summary.Prefix}";
 
-        var ben = await SignedIn("globex", "ticket-ben");
+        var stranger = await SignedIn("ticket-stranger");
 
-        // The list, which holds no secret. Another client's does not exist as far as he can tell.
-        var listing = await ben.GetStringAsync("operator/clients/mailer/keys");
-        Assert.Contains(key.Summary.Prefix, listing);
-        Assert.DoesNotContain(key.Key[^64..], listing);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync("operator/clients/learning/keys")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await ben.GetAsync("operator/clients/nobody/keys")).StatusCode);
-
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ben, "operator/clients/mailer/keys", new { label = "mine" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await stranger.GetAsync("operator/clients/mailer/keys")).StatusCode);
         Assert.Equal(
             HttpStatusCode.Forbidden,
-            (await Post(ben, $"operator/clients/mailer/keys/{key.Summary.Prefix}/revoke")).StatusCode);
+            (await Post(stranger, "operator/clients/mailer/keys", new { label = "mine" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(stranger, $"{path}/revoke")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(stranger, HttpMethod.Delete, path)).StatusCode);
 
-        // A live key is not his to delete, and another client's key does not exist.
-        var path = $"operator/clients/mailer/keys/{key.Summary.Prefix}";
-        var theirs = await Issue(ana, "learning", "revoked, and still not his");
-        Assert.Equal(HttpStatusCode.OK, (await Post(ana, $"operator/clients/learning/keys/{theirs.Summary.Prefix}/revoke")).StatusCode);
-
-        Assert.Equal(HttpStatusCode.Conflict, (await Send(ben, HttpMethod.Delete, path)).StatusCode);
-        Assert.Equal(
-            HttpStatusCode.NotFound,
-            (await Send(ben, HttpMethod.Delete, $"operator/clients/learning/keys/{theirs.Summary.Prefix}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await AsProgram(key.Key).GetAsync("me")).StatusCode);
-
-        // Once an operator has revoked it, he can.
-        Assert.Equal(HttpStatusCode.OK, (await Post(ana, $"{path}/revoke")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(ben, HttpMethod.Delete, path)).StatusCode);
-        Assert.DoesNotContain(key.Summary.Prefix, await ben.GetStringAsync("operator/clients/mailer/keys"));
-
-        var kept = await ana.GetFromJsonAsync<List<ClientKeySummary>>("operator/clients/learning/keys");
-        Assert.Contains(kept!, x => x.Prefix == theirs.Summary.Prefix);
     }
 
     [Fact]
     public async Task A_change_that_did_not_come_from_the_web_app_is_refused()
     {
         if (NoDatabase) return;
-        var ana = await SignedIn("acme", "ticket-ana");
+        var ana = await SignedIn("ticket-ana");
 
         var response = await ana.PostAsJsonAsync("operator/clients/mailer/keys", new { label = "forged" });
 
@@ -208,10 +183,10 @@ public sealed class ClientKeyEndpointTests : IClassFixture<ClipApiFactory>, ICla
     private HttpClient Browser() =>
         _app!.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
-    private async Task<HttpClient> SignedIn(string company, string ticket)
+    private async Task<HttpClient> SignedIn(string ticket)
     {
         var browser = Browser();
-        var response = await browser.GetAsync($"auth/ticket/{company}?ticket={ticket}");
+        var response = await browser.GetAsync($"auth/ticket?ticket={ticket}");
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         return browser;
     }

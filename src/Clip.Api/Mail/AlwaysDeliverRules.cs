@@ -35,7 +35,7 @@ public sealed class AlwaysDeliverTag
 
 /// <summary>
 /// The tags of each client's mail that reach their recipient past the allow-list: the ones
-/// configuration names, as a manager or an operator changed them in the web app.
+/// configuration names, as an operator changed them in the web app.
 /// </summary>
 /// <remarks>
 /// <para>

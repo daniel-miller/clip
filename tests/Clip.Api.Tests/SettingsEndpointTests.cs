@@ -16,12 +16,9 @@ namespace Clip.Api.Tests;
 /// <summary>
 /// The Settings page's endpoint. It reads no database, so these run everywhere.
 /// </summary>
-/// <remarks>
-/// Ana is an operator, listed under acme. Ben manages the mailer client, listed under globex.
-/// </remarks>
 public sealed class SettingsEndpointTests : IClassFixture<ClipApiFactory>
 {
-    private readonly OperatorSettings _operators = OperatorSessionTests.TwoCompanies();
+    private readonly OperatorSettings _operators = OperatorSessionTests.OneCompany();
     private readonly WebApplicationFactory<Program> _app;
 
     public SettingsEndpointTests(ClipApiFactory factory)
@@ -95,7 +92,7 @@ public sealed class SettingsEndpointTests : IClassFixture<ClipApiFactory>
     {
         Assert.Equal(
             HttpStatusCode.Forbidden,
-            (await Browser("globex", "ben@example.org").GetAsync("diagnostic/settings")).StatusCode);
+            (await Browser("acme", "stranger@example.org").GetAsync("diagnostic/settings")).StatusCode);
 
         Assert.Equal(
             HttpStatusCode.Unauthorized,

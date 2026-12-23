@@ -13,7 +13,6 @@ import {
   SearchEmpty,
   type GridColumn,
 } from "@/components/SearchPage";
-import { useSession } from "@/hooks/useSession";
 import { api } from "@/lib/api";
 import { formatAbsolute } from "@/lib/dates";
 import { count } from "@/lib/status";
@@ -34,8 +33,6 @@ export function ClientsPage() {
     queryFn: () => api<Client[]>("/operator/clients"),
   });
 
-  // Keys are an operator's to issue and revoke, so only an operator is told where they are.
-  const isOperator = useSession().data?.isOperator ?? false;
   const total = clients.data?.length ?? 0;
 
   return (
@@ -50,7 +47,6 @@ export function ClientsPage() {
         }
         restricted={[
           "An operator sees every client, and opens each to edit it and to issue and revoke its keys.",
-          "A manager sees only the clients they manage, and opens each to rename it, take a sending domain away, see its keys, or delete a revoked key.",
         ]}
       />
 
@@ -117,12 +113,10 @@ export function ClientsPage() {
         )}
       </SearchCard>
 
-      {isOperator && (
-        <p className="text-muted-foreground text-sm">
-          Keys are issued and revoked on each client&apos;s page, where its name, handle and sending
-          domains are edited too. A new client is added from the command line on the server.
-        </p>
-      )}
+      <p className="text-muted-foreground text-sm">
+        Keys are issued and revoked on each client&apos;s page, where its name, handle and sending
+        domains are edited too. A new client is added from the command line on the server.
+      </p>
     </SearchContainer>
   );
 }

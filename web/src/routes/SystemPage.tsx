@@ -52,7 +52,7 @@ export function SystemPage() {
       </PageContainer>
     );
 
-  const { build, server, companies, session } = about.data;
+  const { build, server, operators, session } = about.data;
 
   return (
     <PageContainer>
@@ -60,11 +60,11 @@ export function SystemPage() {
         title="System"
         subtitle={`Clip v${build.version}`}
         restricted={[
-          "Operator access only. Your address must be in the Operators list of your company under Clip:Operators:Companies.",
+          "Operator access only. Your address must be in the list at Clip:Operators:Allowed.",
           <>
             Enforced server-side by <code className="font-mono">GET /diagnostic/about</code>.
           </>,
-          "Anyone else is shown a page that is not found.",
+          "Anyone else who signs in is told they have no access.",
         ]}
       />
 
@@ -107,28 +107,21 @@ export function SystemPage() {
 
           <GroupCard
             title="Operators"
-            fields={companies.map((c) => ({
-              label: c.name,
-              value:
-                c.operators.length === 0 ? (
-                  <span className="text-muted-foreground font-normal">None listed</span>
-                ) : (
-                  <ul>
-                    {c.operators.map((email) => (
-                      <li key={email}>{email}</li>
-                    ))}
-                  </ul>
-                ),
-              sub: c.handle,
-            }))}
-            note={
-              companies.length === 0 ? (
-                <>
-                  No company is configured, so the only sign-in is this workstation&apos;s own, from{" "}
-                  <code className="font-mono">Clip:Operators:DevOperator</code>.
-                </>
-              ) : undefined
-            }
+            fields={[
+              {
+                label: "Addresses",
+                value:
+                  operators.length === 0 ? (
+                    <span className="text-muted-foreground font-normal">None listed</span>
+                  ) : (
+                    <ul>
+                      {operators.map((email) => (
+                        <li key={email}>{email}</li>
+                      ))}
+                    </ul>
+                  ),
+              },
+            ]}
           />
 
           <GroupCard
@@ -139,7 +132,6 @@ export function SystemPage() {
                 label: "Company",
                 value: session.company ? mono(session.company) : "Workstation sign-in",
               },
-              { label: "Role", value: session.role },
               { label: "Lifetime", value: `${session.lifetimeHours} hours` },
               ...(session.expiresAt
                 ? [

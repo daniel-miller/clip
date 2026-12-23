@@ -90,7 +90,7 @@ public sealed class ClientKeyAuthenticationTests : IClassFixture<ClipApiFactory>
     }
 
     [Fact]
-    public async Task A_client_is_told_the_tags_its_managers_added_and_not_those_they_took_away()
+    public async Task A_client_is_told_the_tags_operators_added_and_not_those_they_took_away()
     {
         var couriers = new CourierSettings
         {

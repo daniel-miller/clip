@@ -44,7 +44,7 @@ public sealed class MeController(
 
     /// <summary>
     /// The client's tags that go past the allow-list, when there is one: configuration's, as
-    /// its managers changed them.
+    /// operators changed them.
     /// </summary>
     private async Task<List<string>> AlwaysDelivered(string handle, string reaches, CancellationToken ct) =>
         reaches != MailReach.Allowed

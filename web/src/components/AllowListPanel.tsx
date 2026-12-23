@@ -176,8 +176,7 @@ function Outcomes({ couriers: c }: { couriers: Couriers }) {
       </div>
       <p className="text-muted-foreground text-xs">
         Each delivery records why it was delivered or shredded. The allowed recipients are changed
-        in configuration. A client&apos;s always-delivered tags are changed on its page, by its
-        managers or an operator.
+        in configuration. A client&apos;s always-delivered tags are changed on its page.
       </p>
     </div>
   );

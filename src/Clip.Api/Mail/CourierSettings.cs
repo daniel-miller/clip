@@ -28,7 +28,7 @@ public sealed class CourierSettings
     /// dispatches carrying one tag, when the dispatch holds a single message. A test environment
     /// uses it for mail a real person asks for, such as a password reset. It changes nothing
     /// while <see cref="AllowedRecipients"/> is empty, because then everyone is reached anyway.
-    /// These are the defaults: a client's managers add tags and take these away in the web app,
+    /// These are the defaults: operators add tags and take these away in the web app,
     /// and <see cref="AlwaysDeliverRules"/> says what applies.
     /// </summary>
     public List<AlwaysDeliverRule> AlwaysDeliver { get; set; } = [];

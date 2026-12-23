@@ -10,13 +10,14 @@ namespace Clip.Api.Operators;
 /// <remarks>
 /// <para>
 /// It holds an email address, the company whose identity provider vouched for it, and an
-/// expiry, with a signature over all three made with this environment's own secret. Nothing is stored on the server: the signature is what makes the
-/// value believable, and the expiry is what ends it.
+/// expiry, with a signature over all three made with this environment's own secret. Nothing is
+/// stored on the server: the signature is what makes the value believable, and the expiry is
+/// what ends it.
 /// </para>
 /// <para>
-/// What the person may see is not in the cookie. It is read from the configured lists on
-/// every request, so removing someone from a list ends their access at once and not when
-/// their session runs out.
+/// Whether the person is an operator is not in the cookie. It is read from the configured list
+/// on every request, so removing someone ends their access at once and not when their session
+/// runs out.
 /// </para>
 /// </remarks>
 public static class OperatorSession

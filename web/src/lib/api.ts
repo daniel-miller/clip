@@ -2,14 +2,8 @@
 // application, and the Vite proxy strips it in development.
 export const apiBase = "/api";
 
-/**
- * Where the browser goes to sign in, with the company chosen when one is known. A page it
- * visits, not a request this app makes.
- */
-export function signInUrl(company?: string): string {
-  const base = `${apiBase}/auth/sign-in`;
-  return company ? `${base}?company=${encodeURIComponent(company)}` : base;
-}
+/** Where the browser goes to sign in. A page it visits, not a request this app makes. */
+export const signInUrl = `${apiBase}/auth/sign-in`;
 
 interface Problem {
   title?: string;

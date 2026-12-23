@@ -18,18 +18,8 @@ public enum ClientEditOutcome
 /// <summary>A client as it is to be after an edit. Every value is already checked and tidied.</summary>
 /// <param name="Handle">The handle it is to have: its present one when it is not being renamed.</param>
 /// <param name="Name">What people call it.</param>
-/// <param name="Domains">Every sending domain it is to keep or gain, lower case.</param>
-/// <param name="GrantsDomains">
-/// Whether a domain it does not have yet is added. False only ever takes domains away, whatever
-/// the list holds.
-/// </param>
-/// <param name="OutsideMailDomains">
-/// The domains whose mail not sent through Clip the client's managers are to see. Null leaves
-/// each domain as it is.
-/// </param>
-public sealed record ClientEdit(
-    string Handle, string Name, IReadOnlyList<string> Domains, bool GrantsDomains,
-    IReadOnlyList<string>? OutsideMailDomains = null);
+/// <param name="Domains">Every sending domain it is to have, lower case.</param>
+public sealed record ClientEdit(string Handle, string Name, IReadOnlyList<string> Domains);
 
 public interface IClientEditor
 {
@@ -44,9 +34,9 @@ public interface IClientEditor
 /// A change is in force from the client's next request: the authentication handler reads the
 /// client's row and its domains every time, and nothing holds them in memory. Keys, dispatches
 /// and deliveries hang off the client's id, so they follow a client through a change of handle.
-/// What does not follow is configuration that names the handle: a manager's entry under
-/// <c>Clip:Operators</c> and a rule under <c>Clip:Couriers:AlwaysDeliver</c>. A change made to
-/// the client's always-delivered tags in the web app is kept by its id, so that does follow.
+/// What does not follow is configuration that names the handle: a rule under
+/// <c>Clip:Couriers:AlwaysDeliver</c>. A change made to the client's always-delivered tags in the
+/// web app is kept by its id, so that does follow.
 /// </remarks>
 public sealed class ClientEditor(NpgsqlDataSource dataSource) : IClientEditor
 {
@@ -68,13 +58,6 @@ public sealed class ClientEditor(NpgsqlDataSource dataSource) : IClientEditor
         on conflict do nothing;
         """;
 
-    private const string ShowOutsideMailSql = """
-        update public.client_domain
-        set client_domain_shows_outside_mail = (client_domain_name = any(@outside))
-        where client_id = @clientId
-          and client_domain_shows_outside_mail <> (client_domain_name = any(@outside));
-        """;
-
     public async Task<ClientEditOutcome> EditAsync(string handle, ClientEdit edit, CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
@@ -93,14 +76,8 @@ public sealed class ClientEditor(NpgsqlDataSource dataSource) : IClientEditor
             await connection.ExecuteAsync(new CommandDefinition(
                 RemoveDomainsSql, new { clientId, domains }, transaction, cancellationToken: ct));
 
-            if (edit.GrantsDomains)
-                await connection.ExecuteAsync(new CommandDefinition(
-                    GrantDomainsSql, new { clientId, domains }, transaction, cancellationToken: ct));
-
-            if (edit.OutsideMailDomains is not null)
-                await connection.ExecuteAsync(new CommandDefinition(
-                    ShowOutsideMailSql, new { clientId, outside = edit.OutsideMailDomains.ToArray() },
-                    transaction, cancellationToken: ct));
+            await connection.ExecuteAsync(new CommandDefinition(
+                GrantDomainsSql, new { clientId, domains }, transaction, cancellationToken: ct));
 
             await transaction.CommitAsync(ct);
 

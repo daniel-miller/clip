@@ -222,7 +222,7 @@ public sealed class AlwaysDeliverStoreTests
         var editor = new ClientEditor(source);
         Assert.Equal(
             ClientEditOutcome.Changed,
-            await editor.EditAsync("mailer", new ClientEdit("globex", "Globex Mail", [], GrantsDomains: true)));
+            await editor.EditAsync("mailer", new ClientEdit("globex", "Globex Mail", [])));
 
         Assert.Equal("globex", Assert.Single(await store.ListAsync()).Client);
         Assert.Empty(await store.ListAsync("mailer"));

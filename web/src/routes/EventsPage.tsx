@@ -21,7 +21,6 @@ import {
   type GridColumn,
 } from "@/components/SearchPage";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { useSession } from "@/hooks/useSession";
 import { api, withQuery } from "@/lib/api";
 import { PAGE_SIZE } from "@/lib/controls";
 import { formatAbsolute, formatDate } from "@/lib/dates";
@@ -48,12 +47,6 @@ const MATCHED_LABEL: Record<string, string> = {
   true: "Sent through this Clip",
   false: "Not sent through this Clip",
 };
-
-/** Names in a sentence: "a", "a and b", "a, b and c". */
-function list(names: string[]) {
-  if (names.length < 2) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
 
 export function EventsPage() {
   const [params, setParams] = useSearchParams();
@@ -92,22 +85,6 @@ export function EventsPage() {
     queryKey: ["clients"],
     queryFn: () => api<Client[]>("/operator/clients"),
   });
-
-  // An event that matched no delivery is no client's. An operator sees them all; a manager sees
-  // those on a domain an operator has opened to one of their clients, and has a reason to tell
-  // them apart only then. A manager with one client has no client to choose.
-  const isOperator = useSession().data?.isOperator ?? false;
-  const choosesClient = isOperator || (clients.data?.length ?? 0) > 1;
-  const managed = isOperator ? [] : (clients.data ?? []);
-  const openDomains = [...new Set(managed.flatMap((c) => c.outsideMailDomains))].sort();
-  const choosesMail = isOperator || openDomains.length > 0;
-
-  // What the count is a count of. An operator's is everything; a manager's is named, so two
-  // people looking at different totals can see why.
-  const scope = isOperator
-    ? "reported by the couriers"
-    : `about mail ${list(managed.map((c) => c.name)) || "your clients"} sent through Clip` +
-      (openDomains.length > 0 ? ` and all mail from ${list(openDomains)}` : "");
 
   // The parts of the senders' queue names, such as an environment, each a filter of its own.
   // What they are called is the deployment's to say, so a deployment that says nothing has none.
@@ -196,12 +173,11 @@ export function EventsPage() {
                 ? baseline.data
                   ? `${total.toLocaleString()} of ${baseline.data.total.toLocaleString()} match these filters`
                   : `${total.toLocaleString()} match these filters`
-                : `${total.toLocaleString()} ${total === 1 ? "event" : "events"} ${scope}${since}, newest first`)}
+                : `${total.toLocaleString()} ${total === 1 ? "event" : "events"} reported by the couriers${since}, newest first`)}
           </span>
         }
         restricted={[
           "An operator sees every event, including those about mail Clip did not send.",
-          "A manager sees the events about mail their clients sent through Clip, and every event on a sending domain an operator has opened to them.",
           "An event's payload is removed with its mail's bodies, and an event that matched no delivery is removed at the same age.",
         ]}
       />
@@ -228,34 +204,30 @@ export function EventsPage() {
             ))}
           </SelectControl>
 
-          {choosesClient && (
-            <SelectControl
-              label="Client"
-              value={client}
-              onChange={(value) => update({ client: value })}
-              className="max-w-[240px] min-w-[170px]"
-            >
-              <option value="">Client: all</option>
-              {(clients.data ?? []).map((c) => (
-                <option key={c.handle} value={c.handle}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectControl>
-          )}
+          <SelectControl
+            label="Client"
+            value={client}
+            onChange={(value) => update({ client: value })}
+            className="max-w-[240px] min-w-[170px]"
+          >
+            <option value="">Client: all</option>
+            {(clients.data ?? []).map((c) => (
+              <option key={c.handle} value={c.handle}>
+                {c.name}
+              </option>
+            ))}
+          </SelectControl>
 
-          {choosesMail && (
-            <SelectControl
-              label="Mail"
-              value={matched}
-              onChange={(value) => update({ matched: value })}
-              className="min-w-[190px]"
-            >
-              <option value="">Mail: any</option>
-              <option value="true">{MATCHED_LABEL.true}</option>
-              <option value="false">{MATCHED_LABEL.false}</option>
-            </SelectControl>
-          )}
+          <SelectControl
+            label="Mail"
+            value={matched}
+            onChange={(value) => update({ matched: value })}
+            className="min-w-[190px]"
+          >
+            <option value="">Mail: any</option>
+            <option value="true">{MATCHED_LABEL.true}</option>
+            <option value="false">{MATCHED_LABEL.false}</option>
+          </SelectControl>
 
           {queueParts.map(({ param, value, part }) => (
             <SelectControl

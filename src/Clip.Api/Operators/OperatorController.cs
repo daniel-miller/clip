@@ -16,16 +16,11 @@ namespace Clip.Api.Operators;
 /// releasing, cancelling and retrying mail, and editing a client.
 /// </summary>
 /// <remarks>
-/// An operator has all of it, for every client, and how this deployment is set up besides. A
-/// manager has the mail of the clients they manage and nothing else: a dispatch, a delivery or
-/// a shredded message of any other client answers 404, exactly as one that does not exist
-/// would, so a manager cannot tell what another client has sent. Of their own client a manager changes the name
-/// and takes sending domains away. The handle and a new domain are an operator's to give:
-/// a manager is tied to a client by its handle, and a domain is what stops one client
-/// sending as another.
+/// Everything here is an operator's, across every client. A dispatch, a delivery or a client that
+/// does not exist answers 404.
 /// </remarks>
 [ApiController]
-[Authorize(Policy = OperatorAuthenticationHandler.StaffPolicy)]
+[Authorize(Policy = OperatorAuthenticationHandler.Policy)]
 public sealed partial class OperatorController(
     IOperatorReader reader,
     IOperatorActions actions,
@@ -61,7 +56,7 @@ public sealed partial class OperatorController(
     [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")]
     private static partial Regex DomainShape();
 
-    /// <summary>Dispatches, newest first: every client's, or a manager's own clients'.</summary>
+    /// <summary>Dispatches, newest first.</summary>
     /// <param name="state">Only dispatches in this state.</param>
     /// <param name="client">Only this client's, by its handle.</param>
     /// <param name="search">Text in the label, the subject or the client's own key.</param>
@@ -86,7 +81,6 @@ public sealed partial class OperatorController(
             search,
             Math.Max(1, page),
             PageSize(pageSize),
-            Within(),
             cancellationToken));
     }
 
@@ -99,7 +93,7 @@ public sealed partial class OperatorController(
     {
         var dispatch = await reader.FindDispatchAsync(dispatchId, cancellationToken);
 
-        return dispatch is null || !Sees(dispatch.ClientHandle) ? NoSuchDispatch() : Ok(dispatch);
+        return dispatch is null ? NoSuchDispatch() : Ok(dispatch);
     }
 
     /// <summary>A dispatch's deliveries, in the order they were submitted.</summary>
@@ -121,9 +115,6 @@ public sealed partial class OperatorController(
                 detail: $"Use one of: {string.Join(", ", DeliveryStatus.All)}.",
                 statusCode: StatusCodes.Status400BadRequest);
 
-        if (!await SeesDispatch(dispatchId, cancellationToken))
-            return NoSuchDispatch();
-
         var deliveries = await reader.ListDeliveriesAsync(
             dispatchId, status, address, Math.Max(1, page), PageSize(pageSize), cancellationToken);
 
@@ -134,18 +125,12 @@ public sealed partial class OperatorController(
     [HttpGet("operator/deliveries/{deliveryId:guid}/events")]
     [ProducesResponseType(typeof(IReadOnlyList<OperatorEvent>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Events(Guid deliveryId, CancellationToken cancellationToken) =>
-        await SeesDelivery(deliveryId, cancellationToken)
-            ? Ok(await reader.ListEventsAsync(deliveryId, cancellationToken))
-            : Ok(Array.Empty<OperatorEvent>());
+        Ok(await reader.ListEventsAsync(deliveryId, cancellationToken));
 
     /// <summary>
-    /// What the couriers reported, newest first: every event for an operator, and for a manager
-    /// those about the mail of the clients they manage.
+    /// What the couriers reported, newest first. An event about mail Clip never sent matched no
+    /// delivery, so it names no client.
     /// </summary>
-    /// <remarks>
-    /// An event about mail Clip never sent matched no delivery, so it is nobody's client's. Like
-    /// a shredded file with no delivery behind it, it is an operator's only.
-    /// </remarks>
     /// <param name="type">Only events of this type, such as delivered or failed.</param>
     /// <param name="client">Only events about this client's mail, by its handle.</param>
     /// <param name="search">Text in the recipient, the courier's message id, the domain or the reason.</param>
@@ -169,7 +154,6 @@ public sealed partial class OperatorController(
             matched,
             Math.Max(1, page),
             PageSize(pageSize),
-            Within(),
             Queue() with { First = queue1, Rest = queue2 },
             cancellationToken);
 
@@ -179,8 +163,7 @@ public sealed partial class OperatorController(
     /// <summary>
     /// The parts of the queue names among the events, each with the name this deployment gives
     /// it in <c>Clip:Couriers:Mailgun:QueueParts</c> and the values seen, for the page to offer
-    /// as filters. Empty when the deployment names no parts. A manager is told only the values
-    /// among the events they may see.
+    /// as filters. Empty when the deployment names no parts.
     /// </summary>
     [HttpGet("operator/events/queues")]
     [ProducesResponseType(typeof(IReadOnlyList<EventQueuePart>), StatusCodes.Status200OK)]
@@ -191,7 +174,7 @@ public sealed partial class OperatorController(
         if (labels.Count == 0)
             return Ok(Array.Empty<EventQueuePart>());
 
-        var names = await reader.ListEventQueuesAsync(Within(), Queue(), cancellationToken);
+        var names = await reader.ListEventQueuesAsync(Queue(), cancellationToken);
 
         return Ok(QueueParts(labels, names));
     }
@@ -236,8 +219,7 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(OperatorCourierEvent), StatusCodes.Status200OK)]
     public async Task<IActionResult> CourierEvent(Guid eventId, CancellationToken cancellationToken)
     {
-        var found = await reader.FindCourierEventAsync(
-            eventId, Within(), Queue(), cancellationToken);
+        var found = await reader.FindCourierEventAsync(eventId, Queue(), cancellationToken);
 
         if (found is null)
             return Problem(title: "No such event", statusCode: StatusCodes.Status404NotFound);
@@ -256,47 +238,30 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(OperatorMessage), StatusCodes.Status200OK)]
     public async Task<IActionResult> Message(Guid deliveryId, CancellationToken cancellationToken)
     {
-        if (!await SeesDelivery(deliveryId, cancellationToken))
-            return NoSuchDelivery();
-
         var message = await reader.FindMessageAsync(deliveryId, cancellationToken);
 
         return message is null ? NoSuchDelivery() : Ok(message);
     }
 
-    /// <summary>
-    /// The newest messages the shredder kept, newest first: every one for an operator, and for
-    /// a manager those of the clients they manage.
-    /// </summary>
-    /// <remarks>
-    /// Shredded mail is kept as files, which do not say whose they are. A file's name starts
-    /// with its delivery's id, and the delivery says whose it is. A file with no delivery
-    /// behind it, such as a courier test or mail whose delivery is gone, is an operator's only.
-    /// </remarks>
+    /// <summary>The newest messages the shredder kept, newest first, courier tests included.</summary>
     /// <param name="queue1">Only messages whose queue's first part is this, such as an environment.</param>
     /// <param name="queue2">Only messages whose queue's second part is this.</param>
     /// <param name="take">How many, up to 500.</param>
     [HttpGet("operator/shredded")]
     [ProducesResponseType(typeof(ShreddedListResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ShreddedListResponse>> Shredded(
-        [FromQuery] string? queue1, [FromQuery] string? queue2, [FromQuery] int take = 100,
-        CancellationToken cancellationToken = default)
+    public ActionResult<ShreddedListResponse> Shredded(
+        [FromQuery] string? queue1, [FromQuery] string? queue2, [FromQuery] int take = 100)
     {
         take = Math.Clamp(take, 1, 500);
-        var within = Within();
         var queue = Queue() with { First = queue1, Rest = queue2 };
 
-        // An operator's newest are the newest files, unless only some queues are asked for. Then,
-        // as for a manager, the newest that qualify can be further back.
+        // The newest files, unless only some queues are asked for. Then the newest that qualify
+        // can be further back.
         var picking = !string.IsNullOrWhiteSpace(queue1) || !string.IsNullOrWhiteSpace(queue2);
 
-        var files = within is null && !picking
-            ? shredded.Recent(take)
-            : [.. shredded.Recent(MaxShreddedSearched).Where(x => queue.Matches(x.Queue))];
-
-        var items = within is null
-            ? [.. files.Take(take)]
-            : await Mine(files, within, take, cancellationToken);
+        var items = picking
+            ? shredded.Recent(MaxShreddedSearched).Where(x => queue.Matches(x.Queue)).Take(take)
+            : shredded.Recent(take);
 
         return Ok(new ShreddedListResponse
         {
@@ -309,68 +274,34 @@ public sealed partial class OperatorController(
     /// <summary>
     /// The parts of the queue names among the shredded mail, for the page to offer as filters,
     /// as <c>operator/events/queues</c> gives them for events. Empty when the deployment names
-    /// no parts. A manager is told only the values among the messages they may see.
+    /// no parts.
     /// </summary>
     [HttpGet("operator/shredded/queues")]
     [ProducesResponseType(typeof(IReadOnlyList<EventQueuePart>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ShreddedQueues(CancellationToken cancellationToken)
+    public IActionResult ShreddedQueues()
     {
         var labels = QueueLabels();
 
         if (labels.Count == 0)
             return Ok(Array.Empty<EventQueuePart>());
 
-        var within = Within();
-        var files = shredded.Recent(MaxShreddedSearched);
-
-        var seen = within is null
-            ? files
-            : await Mine(files, within, MaxShreddedSearched, cancellationToken);
-
         var queue = Queue();
 
-        return Ok(QueueParts(labels, seen.Select(x => queue.Split(x.Queue)).OfType<EventQueueName>()));
+        return Ok(QueueParts(
+            labels,
+            shredded.Recent(MaxShreddedSearched).Select(x => queue.Split(x.Queue)).OfType<EventQueueName>()));
     }
 
     /// <summary>
-    /// How many of the newest shredded files are looked through for a manager's own, or for the
-    /// queues asked for. The shredder keeps 500 unless told to keep more, or all of them.
+    /// How many of the newest shredded files are looked through for the queues asked for. The shredder keeps 500 unless told to keep more, or all of them.
     /// </summary>
     private const int MaxShreddedSearched = 2000;
 
-    private async Task<IReadOnlyList<ShreddedMessage>> Mine(
-        IReadOnlyList<ShreddedMessage> files, IReadOnlyList<string> within, int take,
-        CancellationToken cancellationToken)
-    {
-        var deliveries = files
-            .Select(x => ShreddedMail.DeliveryOf(x.Name))
-            .OfType<Guid>()
-            .Distinct()
-            .ToList();
-
-        var mine = await reader.DeliveriesWithinAsync(deliveries, within, cancellationToken);
-
-        return
-        [
-            .. files
-                .Where(x => ShreddedMail.DeliveryOf(x.Name) is { } id && mine.Contains(id))
-                .Take(take)
-        ];
-    }
-
-    /// <summary>
-    /// One shredded message, as the file the shredder wrote. A manager is given only a
-    /// message of a client they manage.
-    /// </summary>
+    /// <summary>One shredded message, as the file the shredder wrote.</summary>
     [HttpGet("operator/shredded/{name}")]
     [ProducesResponseType(typeof(ShreddedFileResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ShreddedFile(string name, CancellationToken cancellationToken)
+    public IActionResult ShreddedFile(string name)
     {
-        if (Within() is not null
-            && (ShreddedMail.DeliveryOf(name) is not { } deliveryId
-                || !await SeesDelivery(deliveryId, cancellationToken)))
-            return Problem(title: "No such shredded message", statusCode: StatusCodes.Status404NotFound);
-
         var html = shredded.Read(name);
 
         return html is null
@@ -381,26 +312,19 @@ public sealed partial class OperatorController(
     [HttpGet("operator/clients")]
     [ProducesResponseType(typeof(IReadOnlyList<OperatorClient>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Clients(CancellationToken cancellationToken) =>
-        Ok(await reader.ListClientsAsync(Within(), cancellationToken));
+        Ok(await reader.ListClientsAsync(cancellationToken));
 
     /// <summary>
     /// Changes a client's name, handle and sending domains. The body states all three as they
     /// are to be; a handle left out stays as it is.
     /// </summary>
-    /// <remarks>
-    /// An operator changes any of it, for any client. A manager changes the name of a client
-    /// they manage and takes domains away from it; asking for a new handle or a domain the
-    /// client does not have answers 403. A client they do not manage answers 404.
-    /// </remarks>
     [FromTheWebApp]
     [HttpPut("operator/clients/{handle}")]
     [ProducesResponseType(typeof(OperatorClient), StatusCodes.Status200OK)]
     public async Task<IActionResult> EditClient(
         string handle, [FromBody] EditClientRequest request, CancellationToken cancellationToken)
     {
-        var within = Within();
-
-        var client = (await reader.ListClientsAsync(within, cancellationToken))
+        var client = (await reader.ListClientsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == handle);
 
         if (client is null)
@@ -433,27 +357,6 @@ public sealed partial class OperatorController(
         var added = domains.Except(client.Domains).ToList();
         var removed = client.Domains.Except(domains).ToList();
 
-        if (within is not null && newHandle != client.Handle)
-            return OperatorsOnly("Only an operator can change a client's handle.");
-
-        if (within is not null && added.Count > 0)
-            return OperatorsOnly("Only an operator can give a client a sending domain.");
-
-        // Left out, each domain stays as it is. A domain the client is not keeping cannot be
-        // opened, so one named here and not among the domains is dropped without a word.
-        var outside = request.OutsideMailDomains?
-            .Select(x => (x ?? string.Empty).Trim().ToLowerInvariant())
-            .Where(domains.Contains)
-            .Distinct()
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
-        var kept = client.OutsideMailDomains.Intersect(domains).Order(StringComparer.Ordinal);
-
-        if (within is not null && outside is not null && !outside.SequenceEqual(kept))
-            return OperatorsOnly(
-                "Only an operator can change whether managers see a domain's other mail.");
-
         // Only what is new is checked: a domain the client already has is not refused now.
         var malformed = added.FirstOrDefault(x => x.Length > MaxDomain || !DomainShape().IsMatch(x));
 
@@ -464,7 +367,7 @@ public sealed partial class OperatorController(
 
         var outcome = await editor.EditAsync(
             client.Handle,
-            new ClientEdit(newHandle, name, domains, GrantsDomains: within is null, outside),
+            new ClientEdit(newHandle, name, domains),
             cancellationToken);
 
         if (outcome == ClientEditOutcome.NotFound)
@@ -474,13 +377,13 @@ public sealed partial class OperatorController(
             return Refused("That handle is taken.", $"Another client is already called '{newHandle}'.");
 
         logger.LogInformation(
-            "{Role} {Operator} edited client {Client}: name {OldName} to {Name}, handle to {Handle}, "
+            "Operator {Operator} edited client {Client}: name {OldName} to {Name}, handle to {Handle}, "
             + "domains added [{Added}], removed [{Removed}]",
-            within is null ? "Operator" : "Manager", Email(), client.Handle, client.Name, name, newHandle,
+            Email(), client.Handle, client.Name, name, newHandle,
             string.Join(", ", added), string.Join(", ", removed));
 
-        // Read without the manager's limits: the row was theirs to change a moment ago.
-        var edited = (await reader.ListClientsAsync([newHandle], cancellationToken)).FirstOrDefault();
+        var edited = (await reader.ListClientsAsync(cancellationToken))
+            .FirstOrDefault(x => x.Handle == newHandle);
 
         return edited is null ? NoSuchClient() : Ok(edited);
     }
@@ -489,15 +392,11 @@ public sealed partial class OperatorController(
     /// The tags of a client's mail that reach their recipient past the allow-list, one message to
     /// a dispatch: configuration's, each default taken away, and each tag added.
     /// </summary>
-    /// <remarks>
-    /// An operator reads any client's, and a manager those of a client they manage. Any other
-    /// client answers 404.
-    /// </remarks>
     [HttpGet("operator/clients/{handle}/always-deliver")]
     [ProducesResponseType(typeof(ClientAlwaysDeliverResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> AlwaysDeliver(string handle, CancellationToken cancellationToken)
     {
-        var client = (await reader.ListClientsAsync(Within(), cancellationToken))
+        var client = (await reader.ListClientsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == handle);
 
         return client is null ? NoSuchClient() : Ok(await DescribeAlwaysDeliver(client.Handle, cancellationToken));
@@ -509,8 +408,7 @@ public sealed partial class OperatorController(
     /// out is taken away, and the defaults alone go back to configuration's rules.
     /// </summary>
     /// <remarks>
-    /// An operator changes any client's, and a manager those of a client they manage. Any other
-    /// client answers 404. Adding a tag lets mail reach people the allow-list keeps it from, so
+    /// Adding a tag lets mail reach people the allow-list keeps it from, so
     /// every change is logged as a warning.
     /// </remarks>
     [FromTheWebApp]
@@ -519,9 +417,7 @@ public sealed partial class OperatorController(
     public async Task<IActionResult> SetAlwaysDeliver(
         string handle, [FromBody] SetAlwaysDeliverRequest request, CancellationToken cancellationToken)
     {
-        var within = Within();
-
-        var client = (await reader.ListClientsAsync(within, cancellationToken))
+        var client = (await reader.ListClientsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == handle);
 
         if (client is null)
@@ -554,9 +450,9 @@ public sealed partial class OperatorController(
 
         if (added.Count > 0 || removed.Count > 0)
             logger.LogWarning(
-                "{Role} {Operator} changed the always-delivered tags of client {Client}: added [{Added}], "
+                "Operator {Operator} changed the always-delivered tags of client {Client}: added [{Added}], "
                 + "removed [{Removed}]; mail reaches {Reach}",
-                within is null ? "Operator" : "Manager", Email(), client.Handle,
+                Email(), client.Handle,
                 string.Join(", ", added), string.Join(", ", removed), after.MailReaches);
 
         return Ok(after);
@@ -571,7 +467,7 @@ public sealed partial class OperatorController(
 
     /// <summary>
     /// The home page: what became of the mail submitted in the last few days, and what is
-    /// waiting now. Every client's for an operator, a manager's own clients' for a manager.
+    /// waiting now.
     /// </summary>
     /// <param name="days">How many days back the window reaches, 1 to 90. 1 unless asked.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -586,14 +482,12 @@ public sealed partial class OperatorController(
                 detail: $"Ask for 1 to {MaxDashboardDays} days.",
                 statusCode: StatusCodes.Status400BadRequest);
 
-        return Ok(await reader.ReadDashboardAsync(days, Now(), Within(), cancellationToken));
+        return Ok(await reader.ReadDashboardAsync(days, Now(), cancellationToken));
     }
 
     /// <summary>
     /// How this deployment sends mail. Names and switches only: no key is ever returned.
-    /// Operators only.
     /// </summary>
-    [Authorize(Policy = OperatorAuthenticationHandler.Policy)]
     [HttpGet("operator/couriers")]
     [ProducesResponseType(typeof(CouriersResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<CouriersResponse>> Couriers(CancellationToken cancellationToken)
@@ -616,9 +510,8 @@ public sealed partial class OperatorController(
 
     /// <summary>
     /// Which courier carries the mail, whether an operator chose it, and the couriers that may
-    /// be chosen here. Operators only.
+    /// be chosen here.
     /// </summary>
-    [Authorize(Policy = OperatorAuthenticationHandler.Policy)]
     [HttpGet("operator/couriers/active")]
     [ProducesResponseType(typeof(ActiveCourierResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<ActiveCourierResponse>> ReadCourierChoice(CancellationToken cancellationToken) =>
@@ -627,9 +520,8 @@ public sealed partial class OperatorController(
     /// <summary>
     /// Puts a courier in place of configuration's, from the worker's next pass. Only one that
     /// reaches no more people than configuration's courier is taken: the shredder anywhere,
-    /// Mailgun only where configuration already sends with it. Operators only.
+    /// Mailgun only where configuration already sends with it.
     /// </summary>
-    [Authorize(Policy = OperatorAuthenticationHandler.Policy)]
     [FromTheWebApp]
     [HttpPut("operator/couriers/active")]
     [ProducesResponseType(typeof(ActiveCourierResponse), StatusCodes.Status200OK)]
@@ -666,10 +558,8 @@ public sealed partial class OperatorController(
     }
 
     /// <summary>
-    /// Goes back to the courier configuration names, from the worker's next pass. Operators
-    /// only.
+    /// Goes back to the courier configuration names, from the worker's next pass.
     /// </summary>
-    [Authorize(Policy = OperatorAuthenticationHandler.Policy)]
     [FromTheWebApp]
     [HttpDelete("operator/couriers/active")]
     [ProducesResponseType(typeof(ActiveCourierResponse), StatusCodes.Status200OK)]
@@ -709,10 +599,8 @@ public sealed partial class OperatorController(
     [HttpPost("operator/dispatches/{dispatchId:guid}/hold")]
     [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
     public async Task<IActionResult> Hold(Guid dispatchId, CancellationToken cancellationToken) =>
-        await SeesDispatch(dispatchId, cancellationToken)
-            ? await Changed(
-                dispatchId, "held", await actions.HoldAsync(dispatchId, By(), Now(), cancellationToken))
-            : NoSuchDispatch();
+        await Changed(
+            dispatchId, "held", await actions.HoldAsync(dispatchId, By(), Now(), cancellationToken));
 
     /// <summary>Lets a held dispatch carry on.</summary>
     [FromTheWebApp]
@@ -720,9 +608,6 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
     public async Task<IActionResult> Release(Guid dispatchId, CancellationToken cancellationToken)
     {
-        if (!await SeesDispatch(dispatchId, cancellationToken))
-            return NoSuchDispatch();
-
         var change = await actions.ReleaseAsync(dispatchId, cancellationToken);
 
         if (change.Outcome == ChangeOutcome.Changed)
@@ -744,11 +629,8 @@ public sealed partial class OperatorController(
     [HttpPost("operator/dispatches/{dispatchId:guid}/cancel")]
     [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
     public async Task<IActionResult> Cancel(Guid dispatchId, CancellationToken cancellationToken) =>
-        await SeesDispatch(dispatchId, cancellationToken)
-            ? await Changed(
-                dispatchId, "cancelled",
-                await actions.CancelAsync(dispatchId, By(), Now(), cancellationToken))
-            : NoSuchDispatch();
+        await Changed(
+            dispatchId, "cancelled", await actions.CancelAsync(dispatchId, By(), Now(), cancellationToken));
 
     /// <summary>
     /// Sends again every delivery of a dispatch that failed or was rejected before the
@@ -759,9 +641,6 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(RetryResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Retry(Guid dispatchId, CancellationToken cancellationToken)
     {
-        if (!await SeesDispatch(dispatchId, cancellationToken))
-            return NoSuchDispatch();
-
         var change = await actions.RetryAsync(dispatchId, Now(), cancellationToken);
 
         if (change.Outcome == ChangeOutcome.NotFound)
@@ -791,9 +670,6 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(OperatorDelivery), StatusCodes.Status200OK)]
     public async Task<IActionResult> CancelDelivery(Guid deliveryId, CancellationToken cancellationToken)
     {
-        if (!await SeesDelivery(deliveryId, cancellationToken))
-            return NoSuchDelivery();
-
         var change = await actions.CancelDeliveryAsync(deliveryId, Now(), cancellationToken);
 
         // If that was the last delivery still waiting, the dispatch is done.
@@ -812,9 +688,6 @@ public sealed partial class OperatorController(
     [ProducesResponseType(typeof(OperatorDelivery), StatusCodes.Status200OK)]
     public async Task<IActionResult> RetryDelivery(Guid deliveryId, CancellationToken cancellationToken)
     {
-        if (!await SeesDelivery(deliveryId, cancellationToken))
-            return NoSuchDelivery();
-
         var change = await actions.RetryDeliveryAsync(deliveryId, Now(), cancellationToken);
 
         if (change.Outcome == ChangeOutcome.Changed)
@@ -862,30 +735,6 @@ public sealed partial class OperatorController(
     private string Email() =>
         User.FindFirst(OperatorAuthenticationHandler.EmailClaim)?.Value ?? "unknown";
 
-    /// <summary>
-    /// The handles of the only clients this person sees, or null for an operator, who sees
-    /// them all.
-    /// </summary>
-    private IReadOnlyList<string>? Within() =>
-        User.HasClaim(OperatorAuthenticationHandler.RoleClaim, OperatorAuthenticationHandler.OperatorRole)
-            ? null
-            : [.. User.FindAll(OperatorAuthenticationHandler.ClientClaim).Select(x => x.Value)];
-
-    private bool Sees(string? clientHandle)
-    {
-        var within = Within();
-
-        return within is null
-            || (clientHandle is not null && within.Contains(clientHandle, StringComparer.OrdinalIgnoreCase));
-    }
-
-    // An operator is not asked about: the read that follows says whether the thing exists.
-    private async Task<bool> SeesDispatch(Guid dispatchId, CancellationToken cancellationToken) =>
-        Within() is null || Sees(await reader.ClientOfDispatchAsync(dispatchId, cancellationToken));
-
-    private async Task<bool> SeesDelivery(Guid deliveryId, CancellationToken cancellationToken) =>
-        Within() is null || Sees(await reader.ClientOfDeliveryAsync(deliveryId, cancellationToken));
-
     /// <summary>Who is making a change, as it is written beside the change.</summary>
     private string By()
     {
@@ -899,10 +748,6 @@ public sealed partial class OperatorController(
         title: title,
         detail: detail,
         statusCode: StatusCodes.Status400BadRequest);
-
-    private ObjectResult OperatorsOnly(string title) => Problem(
-        title: title,
-        statusCode: StatusCodes.Status403Forbidden);
 
     private ObjectResult NoSuchClient() => Problem(
         title: "No such client",
@@ -934,12 +779,6 @@ public sealed class EditClientRequest
 
     /// <summary>Every sending domain the client is to have. One left out is taken away.</summary>
     public List<string?>? Domains { get; set; }
-
-    /// <summary>
-    /// The domains among them whose mail not sent through Clip the client's managers are to
-    /// see. Left out, each domain stays as it is. An operator's to change.
-    /// </summary>
-    public List<string?>? OutsideMailDomains { get; set; }
 }
 
 /// <summary>A client's always-delivered tags, and whether they matter here.</summary>
@@ -1012,7 +851,7 @@ public sealed class CouriersResponse
 
     /// <summary>
     /// The clients' tags whose mail reaches its recipient past <see cref="AllowedRecipients"/>,
-    /// one message to a dispatch: configuration's, as the clients' managers changed them.
+    /// one message to a dispatch: configuration's, as operators changed them.
     /// </summary>
     public List<AlwaysDeliverTag> AlwaysDeliver { get; set; } = [];
 
