@@ -83,7 +83,10 @@ export function ActiveCourierChoice({ environment }: { environment: string }) {
             <SelectItem key={courier} value={courier} className="font-mono">
               {courier}
               {courier === c.configured && (
-                <span className="text-muted-foreground font-sans font-normal"> (configured)</span>
+                <>
+                  {" "}
+                  <span className="text-muted-foreground font-sans font-normal">(configured)</span>
+                </>
               )}
             </SelectItem>
           ))}
