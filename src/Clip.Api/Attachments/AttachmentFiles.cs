@@ -14,12 +14,12 @@ public sealed class AttachmentSettings
     public string Path { get; set; } = string.Empty;
 
     /// <summary>
-    /// The most one dispatch's files may add up to, in megabytes. Mailgun refuses a message
+    /// The most one mailout's files may add up to, in megabytes. Mailgun refuses a message
     /// over 25 MB including its body, so this leaves room for the body.
     /// </summary>
     public int MaxTotalMegabytes { get; set; } = 20;
 
-    /// <summary>The most files one dispatch may carry.</summary>
+    /// <summary>The most files one mailout may carry.</summary>
     public int MaxCount { get; set; } = 20;
 
     public long MaxTotalBytes => MaxTotalMegabytes * 1024L * 1024L;
@@ -42,31 +42,31 @@ public sealed class AttachmentSettings
 public sealed record StoredFile(byte[] Sha256, long Size);
 
 /// <summary>
-/// Where attachment bytes live: on disk, at <c>{root}/{dispatch id}/{sha-256}</c>.
+/// Where attachment bytes live: on disk, at <c>{root}/{mailout id}/{sha-256}</c>.
 /// </summary>
 /// <remarks>
 /// A file is named by the hash of its contents, which settles three things at once. Uploading
 /// the same file twice writes it once. A path is built only from a Guid and a hash, so
-/// nothing a client sends - a file name least of all - ever becomes part of one. And the name
+/// nothing an app sends - a file name least of all - ever becomes part of one. And the name
 /// says what the bytes should be, so a damaged file can be told from a good one.
 /// </remarks>
 public sealed class AttachmentFiles(AttachmentSettings settings)
 {
     public bool IsConfigured => !string.IsNullOrWhiteSpace(settings.Path);
 
-    /// <summary>The path a dispatch's file with this hash is kept at.</summary>
-    public string PathFor(Guid dispatchId, byte[] sha256) =>
-        Path.Combine(settings.Path, dispatchId.ToString("N"), Convert.ToHexStringLower(sha256));
+    /// <summary>The path a mailout's file with this hash is kept at.</summary>
+    public string PathFor(Guid mailoutId, byte[] sha256) =>
+        Path.Combine(settings.Path, mailoutId.ToString("N"), Convert.ToHexStringLower(sha256));
 
     /// <summary>
-    /// Deletes every file kept for a dispatch. Harmless when there are none.
+    /// Deletes every file kept for a mailout. Harmless when there are none.
     /// </summary>
-    public void DeleteFor(Guid dispatchId)
+    public void DeleteFor(Guid mailoutId)
     {
         if (!IsConfigured)
             return;
 
-        var folder = Path.Combine(settings.Path, dispatchId.ToString("N"));
+        var folder = Path.Combine(settings.Path, mailoutId.ToString("N"));
         if (Directory.Exists(folder))
             Directory.Delete(folder, recursive: true);
     }
@@ -76,9 +76,9 @@ public sealed class AttachmentFiles(AttachmentSettings settings)
     /// passes <paramref name="maxBytes"/>.
     /// </summary>
     public async Task<StoredFile> SaveAsync(
-        Guid dispatchId, Stream content, long maxBytes, CancellationToken ct = default)
+        Guid mailoutId, Stream content, long maxBytes, CancellationToken ct = default)
     {
-        var folder = Path.Combine(settings.Path, dispatchId.ToString("N"));
+        var folder = Path.Combine(settings.Path, mailoutId.ToString("N"));
         Directory.CreateDirectory(folder);
 
         // Written under a temporary name and moved into place when complete, so a reader
@@ -107,7 +107,7 @@ public sealed class AttachmentFiles(AttachmentSettings settings)
             }
 
             var sha256 = hash.GetHashAndReset();
-            var final = PathFor(dispatchId, sha256);
+            var final = PathFor(mailoutId, sha256);
 
             if (File.Exists(final))
                 File.Delete(temporary);

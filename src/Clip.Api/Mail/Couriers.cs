@@ -17,7 +17,7 @@ public sealed class Couriers(
     CourierSettings settings,
     ActiveCourier active,
     AlwaysDeliverRules always,
-    IHttpClientFactory clients,
+    IHttpClientFactory apps,
     ILoggerFactory loggers) : ICourierSource
 {
     public const string Shredder = "shredder";
@@ -28,7 +28,7 @@ public sealed class Couriers(
     public static readonly IReadOnlyList<string> Names = [Shredder, Mailgun];
 
     /// <summary>
-    /// The one a dispatch uses, measured against the always-deliver rules as they stand now.
+    /// The one a mailout uses, measured against the always-deliver rules as they stand now.
     /// </summary>
     public async Task<ICourier> ActiveAsync(CancellationToken ct = default)
     {
@@ -48,7 +48,7 @@ public sealed class Couriers(
     public ICourier? Build(string name, AlwaysDeliverList? rules = null) => name.Trim().ToLowerInvariant() switch
     {
         Shredder => new ShredderCourier(settings.Shredder.ToOptions(), loggers.CreateLogger<ShredderCourier>()),
-        Mailgun => Guarded(new MailgunCourier(clients.CreateClient(HttpClientName), settings.Mailgun.ToOptions()), rules),
+        Mailgun => Guarded(new MailgunCourier(apps.CreateClient(HttpClientName), settings.Mailgun.ToOptions()), rules),
         _ => null
     };
 

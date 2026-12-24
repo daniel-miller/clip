@@ -152,13 +152,13 @@ function RulesTable({ rules }: { rules: AlwaysDeliverTag[] }) {
       </TableHeader>
       <TableBody>
         {rules.map((rule) => (
-          <TableRow key={`${rule.client} ${rule.tag}`}>
+          <TableRow key={`${rule.app} ${rule.tag}`}>
             <TableCell className="align-top [overflow-wrap:anywhere]">
               <Link
-                to={`/apps/${encodeURIComponent(rule.client)}`}
+                to={`/apps/${encodeURIComponent(rule.app)}`}
                 className="text-link font-mono hover:underline"
               >
-                {rule.client}
+                {rule.app}
               </Link>
             </TableCell>
             <TableCell className="pr-0">

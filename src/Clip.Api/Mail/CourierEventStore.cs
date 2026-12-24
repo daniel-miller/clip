@@ -74,20 +74,20 @@ public sealed class CourierEventStore : ICourierEventStore
           and lower(delivery_address) = lower(@recipient)
           and (delivery_status = 'queued'
                or (delivery_status in ('pending', 'sending') and delivery_attempt_count > 0))
-        returning dispatch_id;
+        returning mailout_id;
         """;
 
-    // The same rule the worker completes a dispatch by. It matters here only when the event
+    // The same rule the worker completes a mailout by. It matters here only when the event
     // settled the last delivery a worker still had in hand.
     private const string CompleteSql = """
-        update public.dispatch d
-        set dispatch_state = 'completed',
-            dispatch_completed_at = @now
-        where d.dispatch_id = @dispatchId
-          and d.dispatch_state = 'ready'
+        update public.mailout m
+        set mailout_state = 'completed',
+            mailout_completed_at = @now
+        where m.mailout_id = @mailoutId
+          and m.mailout_state = 'ready'
           and not exists (
               select 1 from public.delivery v
-              where v.dispatch_id = d.dispatch_id
+              where v.mailout_id = m.mailout_id
                 and v.delivery_status in ('pending', 'sending'));
         """;
 
@@ -141,13 +141,13 @@ public sealed class CourierEventStore : ICourierEventStore
 
         if (deliveryId is not null && status is not null && !string.IsNullOrWhiteSpace(read.Recipient))
         {
-            var dispatchId = await connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
+            var mailoutId = await connection.QueryFirstOrDefaultAsync<Guid?>(new CommandDefinition(
                 SettleSql,
                 new
                 {
                     deliveryId,
                     status,
-                    error = status == Dispatches.DeliveryStatus.Delivered ? null : CourierEvents.Error(read),
+                    error = status == Mailouts.DeliveryStatus.Delivered ? null : CourierEvents.Error(read),
                     occurredAt = read.OccurredAt.UtcDateTime,
                     courier,
                     bracketed,
@@ -156,12 +156,12 @@ public sealed class CourierEventStore : ICourierEventStore
                 },
                 transaction, cancellationToken: ct));
 
-            if (dispatchId is not null)
+            if (mailoutId is not null)
             {
                 settled = status;
 
                 await connection.ExecuteAsync(new CommandDefinition(
-                    CompleteSql, new { dispatchId, now }, transaction, cancellationToken: ct));
+                    CompleteSql, new { mailoutId, now }, transaction, cancellationToken: ct));
             }
         }
 

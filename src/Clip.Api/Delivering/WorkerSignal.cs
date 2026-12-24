@@ -4,7 +4,7 @@ namespace Clip.Api.Delivering;
 /// How the rest of the API tells the worker there is something to send.
 /// </summary>
 /// <remarks>
-/// The worker rests between passes when it finds nothing due. Without this, a dispatch
+/// The worker rests between passes when it finds nothing due. Without this, a mailout
 /// submitted a moment after a pass would wait out the whole rest before anything moved. A
 /// request that makes deliveries due calls <see cref="Notify"/>, and the worker's rest ends
 /// at once. The signal is a hint and not a queue: any number of notifications before the

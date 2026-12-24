@@ -1,14 +1,14 @@
 import { createBrowserRouter, redirect } from "react-router";
 import { RouteError } from "./components/PageState";
 import { Shell } from "./components/Shell";
-import { ClientPage } from "./routes/ClientPage";
-import { ClientsPage } from "./routes/ClientsPage";
+import { AppPage } from "./routes/AppPage";
+import { AppsPage } from "./routes/AppsPage";
 import { CouriersPage } from "./routes/CouriersPage";
 import { DashboardPage } from "./routes/DashboardPage";
-import { DispatchPage } from "./routes/DispatchPage";
-import { DispatchesPage } from "./routes/DispatchesPage";
 import { EventPage } from "./routes/EventPage";
 import { EventsPage } from "./routes/EventsPage";
+import { MailoutPage } from "./routes/MailoutPage";
+import { MailoutsPage } from "./routes/MailoutsPage";
 import { NotFoundPage } from "./routes/NotFoundPage";
 import { SettingsPage } from "./routes/SettingsPage";
 import { ShreddedPage } from "./routes/ShreddedPage";
@@ -26,13 +26,13 @@ export const router = createBrowserRouter([
         errorElement: <RouteError />,
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: "mailouts", element: <DispatchesPage /> },
-          { path: "mailouts/:dispatchId", element: <DispatchPage /> },
+          { path: "mailouts", element: <MailoutsPage /> },
+          { path: "mailouts/:mailoutId", element: <MailoutPage /> },
           { path: "events", element: <EventsPage /> },
           { path: "events/:eventId", element: <EventPage /> },
           { path: "shredded", element: <ShreddedPage /> },
-          { path: "apps", element: <ClientsPage /> },
-          { path: "apps/:handle", element: <ClientPage /> },
+          { path: "apps", element: <AppsPage /> },
+          { path: "apps/:handle", element: <AppPage /> },
           // What these pages were called before 2026-12-23, for saved links.
           { path: "clients", loader: () => redirect("/apps") },
           {

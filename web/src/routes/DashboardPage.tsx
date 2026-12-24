@@ -22,7 +22,7 @@ import { api, withQuery } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatAbsolute, formatDuration, formatRelative, formatTime } from "@/lib/dates";
 import { BEHIND_AFTER_MS, count, flowOf, plural, stateText } from "@/lib/status";
-import type { Client, Couriers, Dashboard } from "@/lib/types";
+import type { App, Couriers, Dashboard } from "@/lib/types";
 
 /** The windows offered. The API takes any number of days up to 90. */
 const windows = [
@@ -32,8 +32,8 @@ const windows = [
 ] as const;
 
 const COLUMNS: GridColumn[] = [
-  { key: "client", label: "App" },
-  { key: "dispatches", label: "Mailouts", align: "end", width: "120px" },
+  { key: "app", label: "App" },
+  { key: "mailouts", label: "Mailouts", align: "end", width: "120px" },
   { key: "messages", label: "Messages", align: "end", width: "120px" },
   { key: "outcomes", label: "Delivery status", width: "300px" },
   { key: "last", label: "Last submitted", width: "200px" },
@@ -59,7 +59,7 @@ function share(part: number, whole: number): string {
 }
 
 /**
- * The switch sits beside the figures it changes: the submitted counts and the clients under them,
+ * The switch sits beside the figures it changes: the submitted counts and the apps under them,
  * and nothing else on the page.
  */
 function WindowSelector({ value, onChange }: { value: number; onChange: (days: number) => void }) {
@@ -135,7 +135,7 @@ function FlowCard({
           </p>
         </div>
 
-        {/* Held dispatches never send, so they do not make the flow behind. They still need
+        {/* Held mailouts never send, so they do not make the flow behind. They still need
             somebody to look at them. */}
         {held > 0 &&
           (flow.behind ? (
@@ -207,7 +207,7 @@ function FlowCard({
 }
 
 /**
- * The window's mail as one line: dispatches, the messages in them, and what became of the
+ * The window's mail as one line: mailouts, the messages in them, and what became of the
  * messages. The outcomes are every delivery status, grouped, so they add up to the messages.
  */
 function Pipeline({ dashboard }: { dashboard: Dashboard }) {
@@ -267,7 +267,7 @@ function Pipeline({ dashboard }: { dashboard: Dashboard }) {
       <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
         <StatCell
           label="Mailouts"
-          value={dashboard.dispatches}
+          value={dashboard.mailouts}
           to="/mailouts"
           size="lg"
           className="min-w-36 overflow-hidden rounded-lg"
@@ -309,35 +309,33 @@ function Pipeline({ dashboard }: { dashboard: Dashboard }) {
   );
 }
 
-function ClientsTable({ dashboard }: { dashboard: Dashboard }) {
+function AppsTable({ dashboard }: { dashboard: Dashboard }) {
   return (
     <div className="border-border border-t">
       <h3 className="text-foreground-strong px-4 pt-4 pb-2 font-semibold">By app</h3>
       <GridScroller minWidth={840}>
         <GridHeader columns={COLUMNS} />
         <GridBody>
-          {dashboard.clients.map((client) => (
-            <GridRow key={client.handle}>
+          {dashboard.apps.map((app) => (
+            <GridRow key={app.handle}>
               <div className="min-w-0">
                 <Link
-                  to={`/mailouts?app=${encodeURIComponent(client.handle)}`}
+                  to={`/mailouts?app=${encodeURIComponent(app.handle)}`}
                   className="text-link block truncate font-medium hover:underline"
                 >
-                  {client.name}
+                  {app.name}
                 </Link>
-                <div className="text-muted-foreground truncate font-mono text-xs">
-                  {client.handle}
-                </div>
+                <div className="text-muted-foreground truncate font-mono text-xs">{app.handle}</div>
               </div>
-              <div className="text-right tabular-nums">{count(client.dispatches)}</div>
-              <div className="text-right tabular-nums">{count(client.messages)}</div>
-              <StatusCounts counts={client.deliveries} />
+              <div className="text-right tabular-nums">{count(app.mailouts)}</div>
+              <div className="text-right tabular-nums">{count(app.messages)}</div>
+              <StatusCounts counts={app.deliveries} />
               <div>
                 <span className="block font-mono text-xs whitespace-nowrap">
-                  {formatAbsolute(client.lastSubmittedAt)}
+                  {formatAbsolute(app.lastSubmittedAt)}
                 </span>
                 <span className="text-muted-foreground block text-xs">
-                  {formatRelative(client.lastSubmittedAt)}
+                  {formatRelative(app.lastSubmittedAt)}
                 </span>
               </div>
             </GridRow>
@@ -382,10 +380,10 @@ export function DashboardPage() {
     refetchInterval: 30_000,
   });
 
-  // The same request the dispatch list makes, so the two pages share one answer.
-  const clients = useQuery({
-    queryKey: ["clients"],
-    queryFn: () => api<Client[]>("/operator/clients"),
+  // The same request the mailout list makes, so the two pages share one answer.
+  const apps = useQuery({
+    queryKey: ["apps"],
+    queryFn: () => api<App[]>("/operator/apps"),
   });
 
   const couriers = useQuery({
@@ -402,11 +400,11 @@ export function DashboardPage() {
       <PageHeader
         title="Dashboard"
         subtitle={
-          clients.data ? (
+          apps.data ? (
             <>
               Mail from{" "}
               <Link to="/apps" className="text-link hover:underline">
-                {plural(clients.data.length, "app", "apps")}
+                {plural(apps.data.length, "app", "apps")}
               </Link>{" "}
               and its delivery status
             </>
@@ -449,7 +447,7 @@ export function DashboardPage() {
             ) : (
               <>
                 <Pipeline dashboard={d} />
-                <ClientsTable dashboard={d} />
+                <AppsTable dashboard={d} />
               </>
             )}
           </Card>

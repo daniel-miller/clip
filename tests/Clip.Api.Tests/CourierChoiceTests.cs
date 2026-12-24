@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Diagnostic;
 using Clip.Api.Internals;
 using Clip.Api.Mail;
@@ -171,14 +171,14 @@ public sealed class ActiveCourierTests
 
 /// <summary>
 /// Choosing the courier from the web app: the real endpoints and the real override table, and
-/// what a client and the worker see after a change. Each test is a no-op on a machine without
+/// what an app and the worker see after a change. Each test is a no-op on a machine without
 /// Postgres.
 /// </summary>
-public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
+public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<MailoutDatabase>
 {
     private const string Path = "operator/couriers/active";
 
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TestClock _clock = new();
     private readonly OperatorSettings _operators = OperatorSessionTests.OneCompany();
     private readonly CourierSettings _couriers = new()
@@ -188,7 +188,7 @@ public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, 
     };
     private readonly WebApplicationFactory<Program>? _app;
 
-    public CourierChoiceEndpointTests(ClipApiFactory factory, DispatchDatabase database)
+    public CourierChoiceEndpointTests(ClipApiFactory factory, MailoutDatabase database)
     {
         _database = database;
         if (database.DataSource is null) return;
@@ -200,7 +200,7 @@ public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, 
 
         _app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(TestClients.Mailer()));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(TestApps.Mailer()));
             services.AddSingleton(database.DataSource);
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton(_operators);
@@ -231,7 +231,7 @@ public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, 
         Assert.Equal("operator/ana@example.org", after.ChangedBy);
         Assert.Equal(_clock.Now.UtcDateTime, after.ChangedAt!.Value, TimeSpan.FromMilliseconds(1));
 
-        // The couriers page, a client asking before it sends, the worker and the settings.
+        // The couriers page, an app asking before it sends, the worker and the settings.
         var couriers = (await ana.GetFromJsonAsync<CouriersResponse>("operator/couriers"))!;
         Assert.Equal("shredder", couriers.Active);
         Assert.Equal("mailgun", couriers.Configured);
@@ -339,7 +339,7 @@ public sealed class CourierChoiceEndpointTests : IClassFixture<ClipApiFactory>, 
     private async Task<MeResponse> Me()
     {
         var client = _app!.CreateClient();
-        client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
 
         return (await client.GetFromJsonAsync<MeResponse>("me"))!;
     }

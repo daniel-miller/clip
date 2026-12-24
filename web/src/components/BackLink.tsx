@@ -3,7 +3,7 @@ import { Link } from "react-router";
 /**
  * The one-line back link at the top of a detail page, in place of a breadcrumb.
  *
- * It points at the parent list and names only the list ("Mailouts", "Clients"). The page's own
+ * It points at the parent list and names only the list ("Mailouts", "Apps"). The page's own
  * H1 says which record you are on, so the trail never repeats the title the way a two-part
  * breadcrumb would. Muted until hovered, no underline.
  */

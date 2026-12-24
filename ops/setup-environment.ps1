@@ -12,7 +12,7 @@
 #
 #   E:\srv\host\<owner>\<env>\logs\clip\            the API's log files
 #   E:\srv\host\<owner>\<env>\logs\clip-watchdog\   the watchdog's log files
-#   E:\srv\host\<owner>\<env>\attachments\clip\     files sent with dispatches
+#   E:\srv\host\<owner>\<env>\attachments\clip\     files sent with mailouts
 #   E:\srv\host\<owner>\<env>\shredder\clip\        mail the shredder kept
 #   E:\srv\host\<owner>\<env>\backups\clip\         database dumps
 #   E:\srv\host\<owner>\<env>\pgdata\clip\          the tablespace holding clip_<env>

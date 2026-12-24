@@ -4,24 +4,24 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClientPage } from "@/routes/ClientPage";
-import type { AlwaysDeliverTag, Client, ClientAlwaysDeliver } from "@/lib/types";
+import { AppPage } from "@/routes/AppPage";
+import type { AlwaysDeliverTag, App, AppAlwaysDeliver } from "@/lib/types";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const client: Client = {
+const app: App = {
   handle: "mailer",
   name: "Globex Mail",
   isEnabled: true,
   domains: ["mg.example.org"],
   activeKeys: 1,
   lastUsedAt: null,
-  dispatches: 0,
+  mailouts: 0,
 };
 
 function tag(changes: Partial<AlwaysDeliverTag> & { tag: string }): AlwaysDeliverTag {
   return {
-    client: "mailer",
+    app: "mailer",
     isConfigured: true,
     isRemoved: false,
     changedBy: null,
@@ -30,7 +30,7 @@ function tag(changes: Partial<AlwaysDeliverTag> & { tag: string }): AlwaysDelive
   };
 }
 
-const rules: ClientAlwaysDeliver = {
+const rules: AppAlwaysDeliver = {
   mailReaches: "allowed",
   tags: [
     tag({
@@ -56,16 +56,16 @@ function json(body: unknown, status = 200) {
   });
 }
 
-/** Answers the client page's requests, and records each change it sends. */
-function serve(answers: { rules?: ClientAlwaysDeliver } = {}) {
+/** Answers the app page's requests, and records each change it sends. */
+function serve(answers: { rules?: AppAlwaysDeliver } = {}) {
   const puts: unknown[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
       const path = new URL(input, "http://clip.test").pathname;
-      if (path === "/api/operator/clients") return json([client]);
-      if (path === "/api/operator/clients/mailer/keys") return json([]);
-      if (path === "/api/operator/clients/mailer/always-deliver") {
+      if (path === "/api/operator/apps") return json([app]);
+      if (path === "/api/operator/apps/mailer/keys") return json([]);
+      if (path === "/api/operator/apps/mailer/always-deliver") {
         if (init?.method === "PUT") {
           puts.push(JSON.parse(String(init.body)));
           return json(answers.rules ?? rules);
@@ -93,10 +93,10 @@ function show(ui: React.ReactNode) {
   );
 }
 
-describe("ClientPage always-delivered tags", () => {
+describe("AppPage always-delivered tags", () => {
   it("lists each tag with where it came from, and says what the tags do here", async () => {
     serve();
-    show(<ClientPage />);
+    show(<AppPage />);
 
     expect(await screen.findByText("Default, from configuration")).toBeInTheDocument();
     expect(screen.getByText("magic-link")).toHaveClass("font-mono");
@@ -110,7 +110,7 @@ describe("ClientPage always-delivered tags", () => {
 
   it("says the tags change nothing where every message is delivered", async () => {
     serve({ rules: { ...rules, mailReaches: "everyone" } });
-    show(<ClientPage />);
+    show(<AppPage />);
 
     expect(await screen.findByText(/so these tags change nothing here/)).toBeInTheDocument();
   });
@@ -118,7 +118,7 @@ describe("ClientPage always-delivered tags", () => {
   it("saves a default taken away without asking", async () => {
     const user = userEvent.setup();
     const puts = serve();
-    show(<ClientPage />);
+    show(<AppPage />);
 
     await user.click(await screen.findByRole("button", { name: "Edit tags" }));
     const dialog = screen.getByRole("dialog");
@@ -132,7 +132,7 @@ describe("ClientPage always-delivered tags", () => {
   it("asks before a new tag lets mail past the allow-list", async () => {
     const user = userEvent.setup();
     const puts = serve();
-    show(<ClientPage />);
+    show(<AppPage />);
 
     await user.click(await screen.findByRole("button", { name: "Edit tags" }));
     await user.type(screen.getByLabelText("Tag to add"), " invite {Enter}");
@@ -154,7 +154,7 @@ describe("ClientPage always-delivered tags", () => {
   it("puts the defaults back, which counts as a new tag when one was taken away", async () => {
     const user = userEvent.setup();
     const puts = serve();
-    show(<ClientPage />);
+    show(<AppPage />);
 
     await user.click(await screen.findByRole("button", { name: "Edit tags" }));
     await user.click(screen.getByRole("button", { name: "Restore defaults" }));

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Diagnostic;
 using Clip.Api.Operators;
 
@@ -31,7 +31,7 @@ public sealed class AboutEndpointTests : IClassFixture<ClipApiFactory>
 
         _app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(TestClients.Mailer()));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(TestApps.Mailer()));
             services.AddSingleton<TimeProvider>(new TestClock { Now = Now });
             services.AddSingleton(_operators);
         }));
@@ -79,10 +79,10 @@ public sealed class AboutEndpointTests : IClassFixture<ClipApiFactory>
     }
 
     [Fact]
-    public async Task A_client_key_opens_nothing_here()
+    public async Task A_app_key_opens_nothing_here()
     {
         var client = _app.CreateClient();
-        client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("diagnostic/about")).StatusCode);
     }

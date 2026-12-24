@@ -24,8 +24,8 @@ import { useSession } from "@/hooks/useSession";
 import { api, signInUrl } from "@/lib/api";
 import type { Session } from "@/lib/types";
 
-// The dashboard matches its own address only, or it would be lit on every page. The dispatch list
-// stays lit on a dispatch's own page, which sits under it.
+// The dashboard matches its own address only, or it would be lit on every page. The mailout list
+// stays lit on a mailout's own page, which sits under it.
 const pages = [
   {
     to: "/",

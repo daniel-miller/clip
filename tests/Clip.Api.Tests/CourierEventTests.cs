@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 namespace Clip.Api.Tests;
 

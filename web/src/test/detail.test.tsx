@@ -5,8 +5,8 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SystemIdentifiers } from "@/components/SystemIdentifiers";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { DispatchPage } from "@/routes/DispatchPage";
-import type { Dispatch } from "@/lib/types";
+import { MailoutPage } from "@/routes/MailoutPage";
+import type { Mailout } from "@/lib/types";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,13 +31,13 @@ describe("SystemIdentifiers", () => {
   });
 });
 
-describe("DispatchPage", () => {
+describe("MailoutPage", () => {
   const id = "11111111-1111-1111-1111-111111111111";
 
-  const dispatch: Dispatch = {
-    dispatchId: id,
-    clientHandle: "mailer",
-    clientName: "Mailer",
+  const mailout: Mailout = {
+    mailoutId: id,
+    appHandle: "mailer",
+    appName: "Mailer",
     label: "Newsletter",
     subject: "Hello",
     state: "ready",
@@ -73,7 +73,7 @@ describe("DispatchPage", () => {
       "fetch",
       vi.fn(async (input: string) => {
         const url = new URL(input, "http://clip.test");
-        if (url.pathname === `/api/operator/dispatches/${id}`) return json(dispatch);
+        if (url.pathname === `/api/operator/mailouts/${id}`) return json(mailout);
         asked.push(url.searchParams);
         return json({ items: [], total: 0, page: 1, pageSize: 25 });
       }),
@@ -88,7 +88,7 @@ describe("DispatchPage", () => {
         <TooltipProvider>
           <MemoryRouter initialEntries={[`/mailouts/${id}`]}>
             <Routes>
-              <Route path="/mailouts/:dispatchId" element={<DispatchPage />} />
+              <Route path="/mailouts/:mailoutId" element={<MailoutPage />} />
             </Routes>
           </MemoryRouter>
         </TooltipProvider>
@@ -96,7 +96,7 @@ describe("DispatchPage", () => {
     );
   }
 
-  it("groups the dispatch into cards, and says quietly what is not set", async () => {
+  it("groups the mailout into cards, and says quietly what is not set", async () => {
     serve();
     show();
 

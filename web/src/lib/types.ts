@@ -30,9 +30,9 @@ export interface Settings {
   settings: Setting[];
 }
 
-export type DispatchState = "open" | "ready" | "held" | "completed" | "cancelled";
+export type MailoutState = "open" | "ready" | "held" | "completed" | "cancelled";
 
-export const dispatchStates: DispatchState[] = ["open", "ready", "held", "completed", "cancelled"];
+export const mailoutStates: MailoutState[] = ["open", "ready", "held", "completed", "cancelled"];
 
 export type DeliveryStatus =
   "pending" | "sending" | "queued" | "delivered" | "failed" | "rejected" | "cancelled" | "shredded";
@@ -49,13 +49,13 @@ export const deliveryStatuses: DeliveryStatus[] = [
   "shredded",
 ];
 
-export interface Dispatch {
-  dispatchId: string;
-  clientHandle: string;
-  clientName: string;
+export interface Mailout {
+  mailoutId: string;
+  appHandle: string;
+  appName: string;
   label: string | null;
   subject: string | null;
-  state: DispatchState;
+  state: MailoutState;
   domain: string;
   fromName: string | null;
   fromAddress: string;
@@ -74,9 +74,9 @@ export interface Dispatch {
   sweptAt: string | null;
 }
 
-export interface DispatchPage {
-  items: Dispatch[];
-  /** How many dispatches match, across every page. */
+export interface MailoutPage {
+  items: Mailout[];
+  /** How many mailouts match, across every page. */
   total: number;
   page: number;
   pageSize: number;
@@ -107,7 +107,7 @@ export interface Delivery {
 
 export interface DeliveryPage {
   items: Delivery[];
-  /** How many of the dispatch's deliveries match, across every page. */
+  /** How many of the mailout's deliveries match, across every page. */
   total: number;
   page: number;
   pageSize: number;
@@ -116,7 +116,7 @@ export interface DeliveryPage {
 export interface RetryResult {
   /** How many deliveries went back in the queue. */
   retried: number;
-  dispatch: Dispatch;
+  mailout: Mailout;
 }
 
 export interface CourierEvent {
@@ -154,11 +154,11 @@ export interface ReportedEvent extends CourierEvent {
   credential: string | null;
   /** Null when the event matched no delivery. */
   deliveryId: string | null;
-  dispatchId: string | null;
-  /** The dispatch's label, or its subject when it has no label. */
-  dispatchLabel: string | null;
-  clientHandle: string | null;
-  clientName: string | null;
+  mailoutId: string | null;
+  /** The mailout's label, or its subject when it has no label. */
+  mailoutLabel: string | null;
+  appHandle: string | null;
+  appName: string | null;
   /** What the courier sent, as JSON text. Only on an event read on its own, and not once swept. */
   payload?: string;
 }
@@ -181,7 +181,7 @@ export interface ReportedEventPage {
 
 export interface Message {
   deliveryId: string;
-  dispatchId: string;
+  mailoutId: string;
   status: DeliveryStatus;
   fromName: string | null;
   fromAddress: string;
@@ -196,49 +196,49 @@ export interface Message {
   sweptAt: string | null;
 }
 
-export interface Client {
+export interface App {
   handle: string;
   name: string;
   isEnabled: boolean;
   domains: string[];
   activeKeys: number;
   lastUsedAt: string | null;
-  dispatches: number;
+  mailouts: number;
 }
 
 /**
- * The home page. The window counts belong to the dispatches submitted in the last `days` days;
- * the rest are true now, however old the dispatch they belong to.
+ * The home page. The window counts belong to the mailouts submitted in the last `days` days;
+ * the rest are true now, however old the mailout they belong to.
  */
 export interface Dashboard {
   asOf: string;
   days: number;
-  dispatches: number;
-  /** One per recipient, in the window's dispatches. */
+  mailouts: number;
+  /** One per recipient, in the window's mailouts. */
   messages: number;
   deliveries: Partial<Record<DeliveryStatus, number>>;
   held: number;
   open: number;
-  /** Messages of sealed, unpaused dispatches not yet handed to the courier, scheduled ones too. */
+  /** Messages of sealed, unpaused mailouts not yet handed to the courier, scheduled ones too. */
   waiting: number;
   /** When the longest-waiting message that is already due became due. Null when none is. */
   oldestDueAt: string | null;
   lastSentAt: string | null;
-  /** The clients that submitted mail in the window, most recent first. */
-  clients: DashboardClient[];
+  /** The apps that submitted mail in the window, most recent first. */
+  apps: DashboardApp[];
 }
 
-export interface DashboardClient {
+export interface DashboardApp {
   handle: string;
   name: string;
-  dispatches: number;
+  mailouts: number;
   messages: number;
   deliveries: Partial<Record<DeliveryStatus, number>>;
   lastSubmittedAt: string;
 }
 
-/** One of a client's keys. The secret is never sent after the key is issued. */
-export interface ClientKey {
+/** One of an app's keys. The secret is never sent after the key is issued. */
+export interface AppKey {
   prefix: string;
   label: string | null;
   createdAt: string;
@@ -249,7 +249,7 @@ export interface ClientKey {
 /** A key just issued: the whole value, shown once. */
 export interface IssuedKey {
   key: string;
-  summary: ClientKey;
+  summary: AppKey;
 }
 
 export interface Couriers {
@@ -262,8 +262,8 @@ export interface Couriers {
   receivesEvents: boolean;
   allowedRecipients: string[];
   /**
-   * Clients' tags whose mail reaches its recipient past the allow-list, one message to a
-   * dispatch: configuration's, as operators changed them. Only those in force.
+   * Apps' tags whose mail reaches its recipient past the allow-list, one message to a
+   * mailout: configuration's, as operators changed them. Only those in force.
    */
   alwaysDeliver: AlwaysDeliverTag[];
   workerEnabled: boolean;
@@ -273,11 +273,11 @@ export interface Couriers {
 /** Who mail handed to a deployment really reaches. */
 export type MailReach = "nobody" | "allowed" | "everyone";
 
-/** One client's tag that is always delivered, or was until someone took it away. */
+/** One app's tag that is always delivered, or was until someone took it away. */
 export interface AlwaysDeliverTag {
-  client: string;
+  app: string;
   tag: string;
-  /** Configuration names it, so it is one of the client's defaults. False when it was added here. */
+  /** Configuration names it, so it is one of the app's defaults. False when it was added here. */
   isConfigured: boolean;
   /** A default taken away in the web app. It does not apply. */
   isRemoved: boolean;
@@ -286,8 +286,8 @@ export interface AlwaysDeliverTag {
   changedAt: string | null;
 }
 
-/** A client's always-delivered tags, and whether they matter on this environment. */
-export interface ClientAlwaysDeliver {
+/** An app's always-delivered tags, and whether they matter on this environment. */
+export interface AppAlwaysDeliver {
   /** The tags only change anything while this is "allowed". */
   mailReaches: MailReach;
   /** Every tag that applies, and each default taken away. */
@@ -311,9 +311,9 @@ export interface ShreddedMessage {
   bytes: number;
   deliveryId: string | null;
   /** Null for a courier test, and where Clip no longer has the delivery. */
-  dispatchId: string | null;
-  /** The handle of the app whose mail it is. Null as the dispatch is. */
-  client: string | null;
+  mailoutId: string | null;
+  /** The handle of the app whose mail it is. Null as the mailout is. */
+  app: string | null;
   domain: string | null;
   from: string | null;
   to: string | null;

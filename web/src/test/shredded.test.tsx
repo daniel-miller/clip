@@ -16,8 +16,8 @@ describe("ShreddedPage", () => {
     writtenAt: "2026-12-14T18:00:00Z",
     bytes: 2048,
     deliveryId: "44444444-4444-4444-4444-444444444444",
-    dispatchId: null,
-    client: "mailer",
+    mailoutId: null,
+    app: "mailer",
     domain: "mg.example.org",
     from: "noreply@mg.example.org",
     to: "reader@example.org",
@@ -125,7 +125,7 @@ describe("ShreddedPage", () => {
   });
   const mailout = ["ana", "ben", "cho"].map((who) =>
     message({
-      dispatchId: "d1",
+      mailoutId: "d1",
       subject: "Safety notice",
       to: `${who}@example.org`,
       tag: "Notice: Safety",
@@ -133,14 +133,14 @@ describe("ShreddedPage", () => {
     }),
   );
   const reset = message({
-    dispatchId: "d2",
-    client: "learning",
+    mailoutId: "d2",
+    app: "learning",
     subject: "Password reset",
     to: "dee@example.com",
     cc: ["eve@example.com"],
     reason: "shredder",
   });
-  // The same subject as the mailout, and no dispatch to say it belongs with it.
+  // The same subject as the mailout, and no mailout to say it belongs with it.
   const stray = message({ subject: "Safety notice", to: "fay@example.org" });
   const everything = [...mailout, reset, stray];
 
@@ -150,7 +150,7 @@ describe("ShreddedPage", () => {
       .slice(1)
       .map((row) => within(row).getByTitle(/Safety notice|Password reset/).textContent);
 
-  it("gathers a dispatch's messages in one row, and shows them when it is opened", async () => {
+  it("gathers a mailout's messages in one row, and shows them when it is opened", async () => {
     serve(everything);
     show("/shredded");
 
@@ -198,7 +198,7 @@ describe("ShreddedPage", () => {
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("?app=mailer");
   });
 
-  it("steps through a dispatch in the side panel, and gives focus back when it closes", async () => {
+  it("steps through a mailout in the side panel, and gives focus back when it closes", async () => {
     serve(everything);
     show("/shredded?view=messages");
 

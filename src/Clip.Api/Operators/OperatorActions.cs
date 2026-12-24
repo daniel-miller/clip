@@ -1,5 +1,5 @@
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
+using Clip.Api.Mailouts;
 
 using Dapper;
 
@@ -7,50 +7,50 @@ using Npgsql;
 
 namespace Clip.Api.Operators;
 
-/// <summary>What became of an operator's change to a dispatch.</summary>
+/// <summary>What became of an operator's change to a mailout.</summary>
 /// <param name="Outcome">Whether it was made.</param>
 /// <param name="Reason">Why not, when it was refused.</param>
 /// <param name="Retried">How many deliveries a retry put back in the queue.</param>
-public sealed record DispatchChange(ChangeOutcome Outcome, string? Reason = null, int Retried = 0);
+public sealed record MailoutChange(ChangeOutcome Outcome, string? Reason = null, int Retried = 0);
 
 /// <summary>What became of an operator's change to one delivery.</summary>
 /// <param name="Outcome">Whether it was made.</param>
 /// <param name="Delivery">The delivery as it now stands, or null when there is none.</param>
-/// <param name="DispatchId">The dispatch the delivery belongs to.</param>
+/// <param name="MailoutId">The mailout the delivery belongs to.</param>
 /// <param name="Reason">Why not, when it was refused.</param>
 public sealed record DeliveryChange(
-    ChangeOutcome Outcome, OperatorDelivery? Delivery = null, Guid? DispatchId = null, string? Reason = null);
+    ChangeOutcome Outcome, OperatorDelivery? Delivery = null, Guid? MailoutId = null, string? Reason = null);
 
 /// <summary>
-/// The changes an operator can make. Unlike a client's, they reach any client's dispatch.
+/// The changes an operator can make. Unlike an app's, they reach any app's mailout.
 /// </summary>
 public interface IOperatorActions
 {
-    /// <summary>Pauses a ready dispatch. Its deliveries are untouched.</summary>
-    Task<DispatchChange> HoldAsync(Guid dispatchId, string by, DateTime now, CancellationToken ct = default);
+    /// <summary>Pauses a ready mailout. Its deliveries are untouched.</summary>
+    Task<MailoutChange> HoldAsync(Guid mailoutId, string by, DateTime now, CancellationToken ct = default);
 
-    /// <summary>Makes a held dispatch ready again.</summary>
-    Task<DispatchChange> ReleaseAsync(Guid dispatchId, CancellationToken ct = default);
+    /// <summary>Makes a held mailout ready again.</summary>
+    Task<MailoutChange> ReleaseAsync(Guid mailoutId, CancellationToken ct = default);
 
     /// <summary>
-    /// Stops a dispatch and cancels every delivery still waiting. Deliveries already sent, or
+    /// Stops a mailout and cancels every delivery still waiting. Deliveries already sent, or
     /// in a worker's hands at this moment, are left as they are.
     /// </summary>
-    Task<DispatchChange> CancelAsync(Guid dispatchId, string by, DateTime now, CancellationToken ct = default);
+    Task<MailoutChange> CancelAsync(Guid mailoutId, string by, DateTime now, CancellationToken ct = default);
 
     /// <summary>
-    /// Puts back in the queue every delivery of a dispatch that failed or was rejected before
+    /// Puts back in the queue every delivery of a mailout that failed or was rejected before
     /// the courier ever took it. Mail the courier accepted and then bounced is left alone:
     /// sending that again is a decision to make one recipient at a time.
     /// </summary>
-    Task<DispatchChange> RetryAsync(Guid dispatchId, DateTime now, CancellationToken ct = default);
+    Task<MailoutChange> RetryAsync(Guid mailoutId, DateTime now, CancellationToken ct = default);
 
     /// <summary>Cancels one delivery if it is still waiting.</summary>
     Task<DeliveryChange> CancelDeliveryAsync(Guid deliveryId, DateTime now, CancellationToken ct = default);
 
     /// <summary>
     /// Puts one failed or rejected delivery back in the queue, with its attempts counted
-    /// from nothing. A completed dispatch becomes ready again so a worker picks it up.
+    /// from nothing. A completed mailout becomes ready again so a worker picks it up.
     /// </summary>
     Task<DeliveryChange> RetryDeliveryAsync(Guid deliveryId, DateTime now, CancellationToken ct = default);
 }
@@ -58,28 +58,28 @@ public interface IOperatorActions
 public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActions
 {
     private const string HoldSql = """
-        update public.dispatch
-        set dispatch_state = 'held',
-            dispatch_held_at = @now,
-            dispatch_held_by = @by
-        where dispatch_id = @dispatchId
-          and dispatch_state = 'ready';
+        update public.mailout
+        set mailout_state = 'held',
+            mailout_held_at = @now,
+            mailout_held_by = @by
+        where mailout_id = @mailoutId
+          and mailout_state = 'ready';
         """;
 
     private const string ReleaseSql = """
-        update public.dispatch
-        set dispatch_state = 'ready'
-        where dispatch_id = @dispatchId
-          and dispatch_state = 'held';
+        update public.mailout
+        set mailout_state = 'ready'
+        where mailout_id = @mailoutId
+          and mailout_state = 'held';
         """;
 
     private const string CancelSql = """
-        update public.dispatch
-        set dispatch_state = 'cancelled',
-            dispatch_cancelled_at = @now,
-            dispatch_cancelled_by = @by
-        where dispatch_id = @dispatchId
-          and dispatch_state in ('open', 'ready', 'held');
+        update public.mailout
+        set mailout_state = 'cancelled',
+            mailout_cancelled_at = @now,
+            mailout_cancelled_by = @by
+        where mailout_id = @mailoutId
+          and mailout_state in ('open', 'ready', 'held');
         """;
 
     // Only pending rows. A delivery a worker has claimed is already on its way to the
@@ -88,35 +88,35 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
         update public.delivery
         set delivery_status = 'cancelled',
             delivery_updated_at = @now
-        where dispatch_id = @dispatchId
+        where mailout_id = @mailoutId
           and delivery_status = 'pending';
         """;
 
     private const string StateSql = """
-        select dispatch_state from public.dispatch where dispatch_id = @dispatchId;
+        select mailout_state from public.mailout where mailout_id = @mailoutId;
         """;
 
-    // The dispatch row is locked for the length of the change, so the retention sweep cannot
-    // remove the bodies of a dispatch between the check and the retry.
-    private const string LockDispatchSql = """
+    // The mailout row is locked for the length of the change, so the retention sweep cannot
+    // remove the bodies of a mailout between the check and the retry.
+    private const string LockMailoutSql = """
         select
-            dispatch_state               as State,
-            dispatch_swept_at is not null as Swept
-        from public.dispatch
-        where dispatch_id = @dispatchId
+            mailout_state               as State,
+            mailout_swept_at is not null as Swept
+        from public.mailout
+        where mailout_id = @mailoutId
         for update;
         """;
 
     private const string LockDeliverySql = """
         select
-            v.dispatch_id                   as DispatchId,
+            v.mailout_id                   as MailoutId,
             v.delivery_status               as Status,
-            d.dispatch_state                as State,
-            d.dispatch_swept_at is not null as Swept
+            m.mailout_state                as State,
+            m.mailout_swept_at is not null as Swept
         from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
+        join public.mailout m on m.mailout_id = v.mailout_id
         where v.delivery_id = @deliveryId
-        for update of v, d;
+        for update of v, m;
         """;
 
     // A retried delivery starts again as though it had never been tried: what the courier
@@ -149,17 +149,17 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
     private const string RetryUnsentSql = $"""
         update public.delivery
         {Requeue}
-        where dispatch_id = @dispatchId
+        where mailout_id = @mailoutId
           and delivery_status in ('failed', 'rejected')
           and delivery_sent_at is null;
         """;
 
     private const string ReopenSql = """
-        update public.dispatch
-        set dispatch_state = 'ready',
-            dispatch_completed_at = null
-        where dispatch_id = @dispatchId
-          and dispatch_state = 'completed';
+        update public.mailout
+        set mailout_state = 'ready',
+            mailout_completed_at = null
+        where mailout_id = @mailoutId
+          and mailout_state = 'completed';
         """;
 
     private const string CancelDeliverySql = """
@@ -193,7 +193,7 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
 
     private sealed class Locked
     {
-        public Guid DispatchId { get; set; }
+        public Guid MailoutId { get; set; }
 
         public string Status { get; set; } = string.Empty;
 
@@ -202,59 +202,59 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
         public bool Swept { get; set; }
     }
 
-    public Task<DispatchChange> HoldAsync(
-        Guid dispatchId, string by, DateTime now, CancellationToken ct = default) =>
-        MoveAsync(HoldSql, new { dispatchId, by, now }, dispatchId, DispatchState.Held, "put on hold", ct);
+    public Task<MailoutChange> HoldAsync(
+        Guid mailoutId, string by, DateTime now, CancellationToken ct = default) =>
+        MoveAsync(HoldSql, new { mailoutId, by, now }, mailoutId, MailoutState.Held, "put on hold", ct);
 
-    public Task<DispatchChange> ReleaseAsync(Guid dispatchId, CancellationToken ct = default) =>
-        MoveAsync(ReleaseSql, new { dispatchId }, dispatchId, DispatchState.Ready, "released", ct);
+    public Task<MailoutChange> ReleaseAsync(Guid mailoutId, CancellationToken ct = default) =>
+        MoveAsync(ReleaseSql, new { mailoutId }, mailoutId, MailoutState.Ready, "released", ct);
 
-    public async Task<DispatchChange> CancelAsync(
-        Guid dispatchId, string by, DateTime now, CancellationToken ct = default)
+    public async Task<MailoutChange> CancelAsync(
+        Guid mailoutId, string by, DateTime now, CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
 
-        // The dispatch and its waiting deliveries change together or not at all, so no
-        // reader ever sees a cancelled dispatch that still has deliveries due.
+        // The mailout and its waiting deliveries change together or not at all, so no
+        // reader ever sees a cancelled mailout that still has deliveries due.
         var changed = await connection.ExecuteAsync(new CommandDefinition(
-            CancelSql, new { dispatchId, by, now }, transaction, cancellationToken: ct));
+            CancelSql, new { mailoutId, by, now }, transaction, cancellationToken: ct));
 
         if (changed == 1)
             await connection.ExecuteAsync(new CommandDefinition(
-                CancelDeliveriesSql, new { dispatchId, now }, transaction, cancellationToken: ct));
+                CancelDeliveriesSql, new { mailoutId, now }, transaction, cancellationToken: ct));
 
         await transaction.CommitAsync(ct);
 
         return changed == 1
-            ? new DispatchChange(ChangeOutcome.Changed)
-            : await UnmovedAsync(connection, dispatchId, DispatchState.Cancelled, "cancelled", ct);
+            ? new MailoutChange(ChangeOutcome.Changed)
+            : await UnmovedAsync(connection, mailoutId, MailoutState.Cancelled, "cancelled", ct);
     }
 
-    public async Task<DispatchChange> RetryAsync(Guid dispatchId, DateTime now, CancellationToken ct = default)
+    public async Task<MailoutChange> RetryAsync(Guid mailoutId, DateTime now, CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
 
-        var dispatch = await connection.QuerySingleOrDefaultAsync<Locked>(new CommandDefinition(
-            LockDispatchSql, new { dispatchId }, transaction, cancellationToken: ct));
+        var mailout = await connection.QuerySingleOrDefaultAsync<Locked>(new CommandDefinition(
+            LockMailoutSql, new { mailoutId }, transaction, cancellationToken: ct));
 
-        if (dispatch is null)
-            return new DispatchChange(ChangeOutcome.NotFound);
+        if (mailout is null)
+            return new MailoutChange(ChangeOutcome.NotFound);
 
-        if (Unsendable(dispatch) is { } reason)
-            return new DispatchChange(ChangeOutcome.Refused, reason);
+        if (Unsendable(mailout) is { } reason)
+            return new MailoutChange(ChangeOutcome.Refused, reason);
 
         var retried = await connection.ExecuteAsync(new CommandDefinition(
-            RetryUnsentSql, new { dispatchId, now }, transaction, cancellationToken: ct));
+            RetryUnsentSql, new { mailoutId, now }, transaction, cancellationToken: ct));
 
         if (retried > 0)
             await connection.ExecuteAsync(new CommandDefinition(
-                ReopenSql, new { dispatchId }, transaction, cancellationToken: ct));
+                ReopenSql, new { mailoutId }, transaction, cancellationToken: ct));
 
         await transaction.CommitAsync(ct);
 
-        return new DispatchChange(
+        return new MailoutChange(
             retried > 0 ? ChangeOutcome.Changed : ChangeOutcome.Unchanged, Retried: retried);
     }
 
@@ -270,17 +270,17 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
         if (delivery is null)
             return new DeliveryChange(ChangeOutcome.NotFound);
 
-        var dispatchId = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
-            "select dispatch_id from public.delivery where delivery_id = @deliveryId;",
+        var mailoutId = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
+            "select mailout_id from public.delivery where delivery_id = @deliveryId;",
             new { deliveryId }, cancellationToken: ct));
 
         if (changed == 1)
-            return new DeliveryChange(ChangeOutcome.Changed, delivery, dispatchId);
+            return new DeliveryChange(ChangeOutcome.Changed, delivery, mailoutId);
 
         return delivery.Status == DeliveryStatus.Cancelled
-            ? new DeliveryChange(ChangeOutcome.Unchanged, delivery, dispatchId)
+            ? new DeliveryChange(ChangeOutcome.Unchanged, delivery, mailoutId)
             : new DeliveryChange(
-                ChangeOutcome.Refused, delivery, dispatchId,
+                ChangeOutcome.Refused, delivery, mailoutId,
                 $"The delivery is {delivery.Status}, and only a pending delivery can be cancelled.");
     }
 
@@ -302,7 +302,7 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
         if (reason is null && locked.Status == DeliveryStatus.Pending)
             return new DeliveryChange(
                 ChangeOutcome.Unchanged,
-                await FindDeliveryAsync(connection, deliveryId, transaction, ct), locked.DispatchId);
+                await FindDeliveryAsync(connection, deliveryId, transaction, ct), locked.MailoutId);
 
         if (reason is null && locked.Status is not (DeliveryStatus.Failed or DeliveryStatus.Rejected))
             reason = $"The delivery is {locked.Status}, and only a failed or rejected delivery "
@@ -311,57 +311,57 @@ public sealed class OperatorActions(NpgsqlDataSource dataSource) : IOperatorActi
         if (reason is not null)
             return new DeliveryChange(
                 ChangeOutcome.Refused,
-                await FindDeliveryAsync(connection, deliveryId, transaction, ct), locked.DispatchId, reason);
+                await FindDeliveryAsync(connection, deliveryId, transaction, ct), locked.MailoutId, reason);
 
         await connection.ExecuteAsync(new CommandDefinition(
             RetryDeliverySql, new { deliveryId, now }, transaction, cancellationToken: ct));
 
         await connection.ExecuteAsync(new CommandDefinition(
-            ReopenSql, new { dispatchId = locked.DispatchId }, transaction, cancellationToken: ct));
+            ReopenSql, new { mailoutId = locked.MailoutId }, transaction, cancellationToken: ct));
 
         var delivery = await FindDeliveryAsync(connection, deliveryId, transaction, ct);
         await transaction.CommitAsync(ct);
 
-        return new DeliveryChange(ChangeOutcome.Changed, delivery, locked.DispatchId);
+        return new DeliveryChange(ChangeOutcome.Changed, delivery, locked.MailoutId);
     }
 
-    /// <summary>Why nothing of this dispatch can be sent again, or null when it can.</summary>
-    private static string? Unsendable(Locked dispatch)
+    /// <summary>Why nothing of this mailout can be sent again, or null when it can.</summary>
+    private static string? Unsendable(Locked mailout)
     {
-        if (dispatch.State is DispatchState.Open or DispatchState.Cancelled)
-            return $"The mailout is {dispatch.State}, and nothing of a {dispatch.State} mailout is sent.";
+        if (mailout.State is MailoutState.Open or MailoutState.Cancelled)
+            return $"The mailout is {mailout.State}, and nothing of a {mailout.State} mailout is sent.";
 
-        return dispatch.Swept
+        return mailout.Swept
             ? "The message bodies of this mailout were removed to save space, so there is nothing left to send."
             : null;
     }
 
-    private async Task<DispatchChange> MoveAsync(
-        string sql, object parameters, Guid dispatchId, string target, string verb, CancellationToken ct)
+    private async Task<MailoutChange> MoveAsync(
+        string sql, object parameters, Guid mailoutId, string target, string verb, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
         var changed = await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: ct));
 
         return changed == 1
-            ? new DispatchChange(ChangeOutcome.Changed)
-            : await UnmovedAsync(connection, dispatchId, target, verb, ct);
+            ? new MailoutChange(ChangeOutcome.Changed)
+            : await UnmovedAsync(connection, mailoutId, target, verb, ct);
     }
 
-    // Nothing was updated. Asking for the state a dispatch is already in is a repeat and not
+    // Nothing was updated. Asking for the state a mailout is already in is a repeat and not
     // an error, which keeps these calls safe to send twice.
-    private static async Task<DispatchChange> UnmovedAsync(
-        NpgsqlConnection connection, Guid dispatchId, string target, string verb, CancellationToken ct)
+    private static async Task<MailoutChange> UnmovedAsync(
+        NpgsqlConnection connection, Guid mailoutId, string target, string verb, CancellationToken ct)
     {
         var state = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
-            StateSql, new { dispatchId }, cancellationToken: ct));
+            StateSql, new { mailoutId }, cancellationToken: ct));
 
         if (state is null)
-            return new DispatchChange(ChangeOutcome.NotFound);
+            return new MailoutChange(ChangeOutcome.NotFound);
 
         return state == target
-            ? new DispatchChange(ChangeOutcome.Unchanged)
-            : new DispatchChange(
+            ? new MailoutChange(ChangeOutcome.Unchanged)
+            : new MailoutChange(
                 ChangeOutcome.Refused, $"The mailout is {state}, and a {state} mailout cannot be {verb}.");
     }
 

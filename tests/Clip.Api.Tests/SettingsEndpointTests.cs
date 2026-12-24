@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Diagnostic;
 using Clip.Api.Internals;
 using Clip.Api.Operators;
@@ -33,7 +33,7 @@ public sealed class SettingsEndpointTests : IClassFixture<ClipApiFactory>
 
             builder.ConfigureTestServices(services =>
             {
-                services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(TestClients.Mailer()));
+                services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(TestApps.Mailer()));
                 services.AddSingleton(_operators);
                 services.AddSingleton<ISettingOverrideStore>(new MemorySettingOverrides());
             });
@@ -99,7 +99,7 @@ public sealed class SettingsEndpointTests : IClassFixture<ClipApiFactory>
             (await _app.CreateClient().GetAsync("diagnostic/settings")).StatusCode);
 
         var program = _app.CreateClient();
-        program.DefaultRequestHeaders.Authorization = TestClients.Bearer(TestClients.Key);
+        program.DefaultRequestHeaders.Authorization = TestApps.Bearer(TestApps.Key);
         Assert.NotEqual(HttpStatusCode.OK, (await program.GetAsync("diagnostic/settings")).StatusCode);
     }
 

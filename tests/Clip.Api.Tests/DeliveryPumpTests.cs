@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 
 using Clip.Api.Attachments;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -73,16 +73,16 @@ internal sealed class FakeCourier : ICourier, ICourierSource
 /// The worker against a real database: claiming, sending, retrying and recovering. Each test
 /// is a no-op on a machine without Postgres.
 /// </summary>
-public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
+public sealed class DeliveryPumpTests : IClassFixture<MailoutDatabase>
 {
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
     private readonly WorkerSettings _settings = new() { BatchSize = 10, Concurrency = 4 };
 
     private readonly DomainGate _gate;
 
-    public DeliveryPumpTests(DispatchDatabase database)
+    public DeliveryPumpTests(MailoutDatabase database)
     {
         _database = database;
         _gate = new DomainGate(_settings, _clock);
@@ -96,34 +96,34 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
     private bool NoDatabase => _database.DataSource is null;
 
     [Fact]
-    public async Task A_pass_sends_what_is_due_and_completes_the_dispatch()
+    public async Task A_pass_sends_what_is_due_and_completes_the_mailout()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("sent");
+        var mailoutId = await Submit("sent");
 
         var claimed = await Pump().RunOnceAsync();
 
         Assert.Equal(2, claimed);
         Assert.Equal(0, await Pump().RunOnceAsync());
 
-        Assert.Equal("r-1:queued:1,r-2:queued:1", Summary(dispatchId));
+        Assert.Equal("r-1:queued:1,r-2:queued:1", Summary(mailoutId));
         Assert.Equal("completed", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_state from public.mailout where mailout_id = $1", mailoutId));
         Assert.NotNull(Scalar<object>(
-            "select dispatch_completed_at from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_completed_at from public.mailout where mailout_id = $1", mailoutId));
 
         // The courier's identifier and name are kept, and nothing is left claimed.
         Assert.Equal(2L, Scalar<long>(
             """
             select count(*) from public.delivery
-            where dispatch_id = $1 and delivery_courier = 'fake'
+            where mailout_id = $1 and delivery_courier = 'fake'
               and delivery_courier_message_id like '<%@fake>' and delivery_sent_at is not null
               and delivery_claimed_at is null and delivery_claimed_by is null
-            """, dispatchId));
+            """, mailoutId));
     }
 
     [Fact]
-    public async Task The_message_is_built_from_the_dispatch_and_the_recipients_own_wording()
+    public async Task The_message_is_built_from_the_mailout_and_the_recipients_own_wording()
     {
         if (NoDatabase) return;
         await Submit("worded");
@@ -153,19 +153,19 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
     public async Task A_courier_that_does_not_send_leaves_deliveries_shredded()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("shredded");
+        var mailoutId = await Submit("shredded");
         _courier.Sends = false;
 
         await Pump().RunOnceAsync();
 
-        Assert.Equal("r-1:shredded:1,r-2:shredded:1", Summary(dispatchId));
+        Assert.Equal("r-1:shredded:1,r-2:shredded:1", Summary(mailoutId));
     }
 
     [Fact]
     public async Task Two_workers_on_one_database_send_every_delivery_exactly_once()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("raced", recipients: 300);
+        var mailoutId = await Submit("raced", recipients: 300);
         _settings.BatchSize = 7;
 
         async Task<int> Drain(DeliveryPump pump)
@@ -192,17 +192,17 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         Assert.Equal(300L, Scalar<long>(
             """
             select count(*) from public.delivery
-            where dispatch_id = $1 and delivery_status = 'queued' and delivery_attempt_count = 1
-            """, dispatchId));
+            where mailout_id = $1 and delivery_status = 'queued' and delivery_attempt_count = 1
+            """, mailoutId));
         Assert.Equal("completed", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_state from public.mailout where mailout_id = $1", mailoutId));
     }
 
     [Fact]
     public async Task A_worker_that_dies_mid_batch_has_its_deliveries_taken_back_and_sent()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("crashed", recipients: 5);
+        var mailoutId = await Submit("crashed", recipients: 5);
 
         // A worker claims three and is never heard from again.
         var abandoned = await Queue().ClaimAsync("dead-worker", 3, _clock.Now.UtcDateTime);
@@ -212,7 +212,7 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         Assert.Equal(2, await Pump().RunOnceAsync());
         Assert.Equal(0, await Pump().RunOnceAsync());
         Assert.Equal("ready", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_state from public.mailout where mailout_id = $1", mailoutId));
 
         // Inside the lease nothing is taken back: the worker might only be slow.
         _clock.Advance(TimeSpan.FromSeconds(_settings.LeaseSeconds - 1));
@@ -223,17 +223,17 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         Assert.Equal(3, await Pump().ReleaseStaleAsync());
         Assert.Equal(3, await Pump().RunOnceAsync());
 
-        Assert.Equal("r-1:queued:2,r-2:queued:2,r-3:queued:2,r-4:queued:1,r-5:queued:1", Summary(dispatchId));
+        Assert.Equal("r-1:queued:2,r-2:queued:2,r-3:queued:2,r-4:queued:1,r-5:queued:1", Summary(mailoutId));
         Assert.Equal(5, _courier.Sent.Count);
         Assert.Equal("completed", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_state from public.mailout where mailout_id = $1", mailoutId));
     }
 
     [Fact]
     public async Task A_worker_presumed_dead_cannot_overwrite_what_its_replacement_did()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("overrun", recipients: 1);
+        var mailoutId = await Submit("overrun", recipients: 1);
         var queue = Queue();
 
         var slow = Assert.Single(await queue.ClaimAsync("slow-worker", 1, _clock.Now.UtcDateTime));
@@ -244,26 +244,26 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
 
         // The slow worker finally finishes. Its claim is no longer the current one.
         Assert.False(await queue.AcceptAsync(slow, "queued", "fake", "<late@fake>", _clock.Now.UtcDateTime));
-        Assert.Equal("r-1:sending:2", Summary(dispatchId));
+        Assert.Equal("r-1:sending:2", Summary(mailoutId));
 
         Assert.True(await queue.AcceptAsync(replacement, "queued", "fake", "<first@fake>", _clock.Now.UtcDateTime));
         Assert.Equal("<first@fake>", Scalar<string>(
-            "select delivery_courier_message_id from public.delivery where dispatch_id = $1", dispatchId));
+            "select delivery_courier_message_id from public.delivery where mailout_id = $1", mailoutId));
     }
 
     [Fact]
     public async Task A_busy_courier_is_tried_again_later_and_then_given_up_on()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("retried", recipients: 1);
+        var mailoutId = await Submit("retried", recipients: 1);
         _settings.MaxAttempts = 3;
         _courier.Answer = _ => CourierResult.Unavailable("429 Too Many Requests: slow down");
 
         // First attempt fails: back to pending, due in a minute, error kept.
         await Pump().RunOnceAsync();
-        Assert.Equal("r-1:pending:1", Summary(dispatchId));
+        Assert.Equal("r-1:pending:1", Summary(mailoutId));
         Assert.Contains("429", Scalar<string>(
-            "select delivery_error from public.delivery where dispatch_id = $1", dispatchId));
+            "select delivery_error from public.delivery where mailout_id = $1", mailoutId));
 
         // It is not picked up again until its time comes.
         _clock.Advance(TimeSpan.FromSeconds(59));
@@ -271,7 +271,7 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
 
         _clock.Advance(TimeSpan.FromSeconds(2));
         Assert.Equal(1, await Pump().RunOnceAsync());
-        Assert.Equal("r-1:pending:2", Summary(dispatchId));
+        Assert.Equal("r-1:pending:2", Summary(mailoutId));
 
         // The wait after the second failure is five minutes, not one.
         _clock.Advance(TimeSpan.FromMinutes(4));
@@ -280,12 +280,12 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         // The third attempt is the last one allowed.
         _clock.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal(1, await Pump().RunOnceAsync());
-        Assert.Equal("r-1:failed:3", Summary(dispatchId));
+        Assert.Equal("r-1:failed:3", Summary(mailoutId));
         Assert.StartsWith("Gave up after 3 attempts.", Scalar<string>(
-            "select delivery_error from public.delivery where dispatch_id = $1", dispatchId));
+            "select delivery_error from public.delivery where mailout_id = $1", mailoutId));
 
         Assert.Equal("completed", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_state from public.mailout where mailout_id = $1", mailoutId));
         Assert.Equal(3, _courier.Sent.Count);
     }
 
@@ -293,7 +293,7 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
     public async Task A_retry_that_succeeds_clears_the_error()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("recovered", recipients: 1);
+        var mailoutId = await Submit("recovered", recipients: 1);
 
         _courier.Answer = _ => CourierResult.Unavailable("503 Service Unavailable");
         await Pump().RunOnceAsync();
@@ -302,16 +302,16 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         _clock.Advance(TimeSpan.FromMinutes(2));
         await Pump().RunOnceAsync();
 
-        Assert.Equal("r-1:queued:2", Summary(dispatchId));
+        Assert.Equal("r-1:queued:2", Summary(mailoutId));
         Assert.Equal(DBNull.Value, Scalar<object>(
-            "select delivery_error from public.delivery where dispatch_id = $1", dispatchId));
+            "select delivery_error from public.delivery where mailout_id = $1", mailoutId));
     }
 
     [Fact]
     public async Task A_refusal_is_final_and_keeps_the_couriers_reason()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("refused");
+        var mailoutId = await Submit("refused");
         _courier.Answer = message => message.To.Contains("ana@")
             ? CourierResult.Refused("400 Bad Request: to parameter is not a valid address")
             : CourierResult.Queued("<ok@fake>");
@@ -320,33 +320,33 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         _clock.Advance(TimeSpan.FromHours(2));
         Assert.Equal(0, await Pump().RunOnceAsync());
 
-        Assert.Equal("r-1:rejected:1,r-2:queued:1", Summary(dispatchId));
+        Assert.Equal("r-1:rejected:1,r-2:queued:1", Summary(mailoutId));
         Assert.Contains("not a valid address", Scalar<string>(
-            "select delivery_error from public.delivery where dispatch_id = $1 order by delivery_number limit 1",
-            dispatchId));
+            "select delivery_error from public.delivery where mailout_id = $1 order by delivery_number limit 1",
+            mailoutId));
         Assert.Equal("completed", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", dispatchId));
+            "select mailout_state from public.mailout where mailout_id = $1", mailoutId));
     }
 
     [Fact]
     public async Task A_courier_that_throws_does_not_strand_the_delivery()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("thrown", recipients: 1);
+        var mailoutId = await Submit("thrown", recipients: 1);
         _courier.Answer = _ => throw new InvalidOperationException("the courier broke");
 
         await Pump().RunOnceAsync();
 
-        Assert.Equal("r-1:pending:1", Summary(dispatchId));
+        Assert.Equal("r-1:pending:1", Summary(mailoutId));
         Assert.Contains("the courier broke", Scalar<string>(
-            "select delivery_error from public.delivery where dispatch_id = $1", dispatchId));
+            "select delivery_error from public.delivery where mailout_id = $1", mailoutId));
     }
 
     [Fact]
     public async Task A_stale_claim_on_its_last_attempt_is_failed_and_not_sent_again()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("exhausted", recipients: 1);
+        var mailoutId = await Submit("exhausted", recipients: 1);
         _settings.MaxAttempts = 1;
 
         await Queue().ClaimAsync("dead-worker", 1, _clock.Now.UtcDateTime);
@@ -354,7 +354,7 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
 
         Assert.Equal(1, await Pump().ReleaseStaleAsync());
         Assert.Equal(0, await Pump().RunOnceAsync());
-        Assert.Equal("r-1:failed:1", Summary(dispatchId));
+        Assert.Equal("r-1:failed:1", Summary(mailoutId));
         Assert.Empty(_courier.Sent);
     }
 
@@ -362,23 +362,23 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
     [InlineData("held")]
     [InlineData("open")]
     [InlineData("cancelled")]
-    public async Task Only_a_ready_dispatch_is_sent(string state)
+    public async Task Only_a_ready_mailout_is_sent(string state)
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit($"state-{state}");
-        Execute($"update public.dispatch set dispatch_state = '{state}' where dispatch_id = '{dispatchId}'");
+        var mailoutId = await Submit($"state-{state}");
+        Execute($"update public.mailout set mailout_state = '{state}' where mailout_id = '{mailoutId}'");
 
         Assert.Equal(0, await Pump().RunOnceAsync());
-        Assert.Equal("r-1:pending:0,r-2:pending:0", Summary(dispatchId));
+        Assert.Equal("r-1:pending:0,r-2:pending:0", Summary(mailoutId));
     }
 
     [Fact]
-    public async Task A_dispatch_scheduled_for_later_waits_for_its_time()
+    public async Task A_mailout_scheduled_for_later_waits_for_its_time()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("scheduled");
+        var mailoutId = await Submit("scheduled");
         var due = _clock.Now.AddHours(3);
-        Execute($"update public.dispatch set dispatch_send_at = '{due:O}' where dispatch_id = '{dispatchId}'");
+        Execute($"update public.mailout set mailout_send_at = '{due:O}' where mailout_id = '{mailoutId}'");
 
         Assert.Equal(0, await Pump().RunOnceAsync());
 
@@ -423,7 +423,7 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
 
     private async Task<Guid> Submit(string name, int? recipients = null)
     {
-        var request = DispatchValidatorTests.Valid(name);
+        var request = MailoutValidatorTests.Valid(name);
         request.Recipients![1].Subject = "Just for Ben";
 
         if (recipients is not null)
@@ -436,21 +436,21 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
                 })
             ];
 
-        var (dispatch, errors) = DispatchValidator.Validate(request);
+        var (mailout, errors) = MailoutValidator.Validate(request);
         Assert.Empty(errors);
 
-        var result = await new DispatchStore(_database.DataSource!)
-            .CreateAsync(_database.MailerId, dispatch!);
+        var result = await new MailoutStore(_database.DataSource!)
+            .CreateAsync(_database.MailerId, mailout!);
 
         Assert.Equal(CreateOutcome.Created, result.Outcome);
-        return result.Dispatch!.DispatchId;
+        return result.Mailout!.MailoutId;
     }
 
     /// <summary>
     /// Each delivery as r-position:status:attempts, in submission order. The first recipient
     /// submitted is r-1.
     /// </summary>
-    private string Summary(Guid dispatchId) => Scalar<string>(
+    private string Summary(Guid mailoutId) => Scalar<string>(
         """
         select string_agg(
             'r-' || position || ':' || delivery_status || ':' || delivery_attempt_count,
@@ -458,14 +458,14 @@ public sealed class DeliveryPumpTests : IClassFixture<DispatchDatabase>
         from (
             select delivery_status, delivery_attempt_count,
                    row_number() over (order by delivery_number) as position
-            from public.delivery where dispatch_id = $1
+            from public.delivery where mailout_id = $1
         ) d
-        """, dispatchId);
+        """, mailoutId);
 
-    private T Scalar<T>(string sql, Guid dispatchId)
+    private T Scalar<T>(string sql, Guid mailoutId)
     {
         using var command = _database.DataSource!.CreateCommand(sql);
-        command.Parameters.AddWithValue(dispatchId);
+        command.Parameters.AddWithValue(mailoutId);
         return (T)command.ExecuteScalar()!;
     }
 

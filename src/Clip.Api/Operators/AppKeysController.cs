@@ -1,0 +1,147 @@
+using Clip.Api.Apps;
+using Clip.Api.Internals;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Clip.Api.Operators;
+
+/// <summary>
+/// An app's keys: listing them, issuing one, revoking one, deleting a revoked one.
+/// </summary>
+/// <remarks>
+/// A key is what lets a program send mail as an app. The secret of a new key is in one response
+/// and nowhere else: not stored, not logged, and not cached by the browser. The list holds
+/// prefixes, labels and dates.
+/// </remarks>
+[ApiController]
+[Authorize(Policy = OperatorAuthenticationHandler.Policy)]
+public sealed class AppKeysController(
+    IAppKeyAdmin keys,
+    ReleaseSettings release,
+    ILogger<AppKeysController> logger) : ControllerBase
+{
+    private const int MaxLabel = 100;
+
+    /// <summary>An app's keys, live ones first. The secrets are never returned.</summary>
+    [HttpGet("operator/apps/{handle}/keys")]
+    [ProducesResponseType(typeof(IReadOnlyList<AppKeySummary>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(string handle, CancellationToken cancellationToken)
+    {
+        var list = await keys.ListAsync(handle, cancellationToken);
+
+        return list is null ? NoSuchApp() : Ok(list);
+    }
+
+    /// <summary>
+    /// Issues a key. The answer holds the whole key, once: Clip keeps only a hash of it.
+    /// </summary>
+    [FromTheWebApp]
+    [HttpPost("operator/apps/{handle}/keys")]
+    [ProducesResponseType(typeof(IssuedKeyResponse), StatusCodes.Status201Created)]
+    public async Task<IActionResult> Issue(
+        string handle, [FromBody] IssueKeyRequest request, CancellationToken cancellationToken)
+    {
+        var label = request.Label?.Trim() ?? string.Empty;
+
+        if (label.Length is 0 or > MaxLabel || label.Any(char.IsControl))
+            return Problem(
+                title: "The key needs a label.",
+                detail: $"Say where the key will be used, in at most {MaxLabel} characters.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        var issued = await keys.IssueAsync(handle, label, release.Environment, cancellationToken);
+
+        if (issued is null)
+            return NoSuchApp();
+
+        var (key, summary) = issued.Value;
+
+        logger.LogInformation(
+            "Operator {Operator} issued key {Prefix} for {App}, labelled {Label}.",
+            Email(), summary.Prefix, handle, label);
+
+        Response.Headers.CacheControl = "no-store";
+
+        return StatusCode(StatusCodes.Status201Created, new IssuedKeyResponse
+        {
+            Key = key.Value,
+            Summary = summary
+        });
+    }
+
+    /// <summary>Revokes a key. Programs using it are refused from their next request.</summary>
+    [FromTheWebApp]
+    [HttpPost("operator/apps/{handle}/keys/{prefix}/revoke")]
+    [ProducesResponseType(typeof(AppKeySummary), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Revoke(string handle, string prefix, CancellationToken cancellationToken)
+    {
+        var (outcome, summary) = await keys.RevokeAsync(handle, prefix, cancellationToken);
+
+        if (outcome == RevokeOutcome.NotFound)
+            return Problem(
+                title: "No such key",
+                detail: $"The app '{handle}' has no key {prefix}.",
+                statusCode: StatusCodes.Status404NotFound);
+
+        if (outcome == RevokeOutcome.AlreadyRevoked)
+            return Problem(
+                title: "That key is already revoked.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        logger.LogInformation(
+            "Operator {Operator} revoked key {Prefix} of {App}.", Email(), prefix, handle);
+
+        return Ok(summary);
+    }
+
+    /// <summary>
+    /// Deletes a revoked key for good, and with it the record of when it was issued, used
+    /// and revoked. A key that is still live is refused: revoke it first.
+    /// </summary>
+    [FromTheWebApp]
+    [HttpDelete("operator/apps/{handle}/keys/{prefix}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete(string handle, string prefix, CancellationToken cancellationToken)
+    {
+        var outcome = await keys.DeleteAsync(handle, prefix, cancellationToken);
+
+        if (outcome == DeleteKeyOutcome.NotFound)
+            return Problem(
+                title: "No such key",
+                detail: $"The app '{handle}' has no key {prefix}.",
+                statusCode: StatusCodes.Status404NotFound);
+
+        if (outcome == DeleteKeyOutcome.StillLive)
+            return Problem(
+                title: "That key is still live.",
+                detail: "Revoke the key before deleting it.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        logger.LogInformation(
+            "Operator {Operator} deleted revoked key {Prefix} of {App}.", Email(), prefix, handle);
+
+        return NoContent();
+    }
+
+    private string Email() =>
+        User.FindFirst(OperatorAuthenticationHandler.EmailClaim)?.Value ?? "unknown";
+
+    private ObjectResult NoSuchApp() => Problem(
+        title: "No such app",
+        statusCode: StatusCodes.Status404NotFound);
+}
+
+public sealed class IssueKeyRequest
+{
+    /// <summary>Where the key will be used, so it can be told apart later.</summary>
+    public string? Label { get; set; }
+}
+
+public sealed class IssuedKeyResponse
+{
+    /// <summary>The whole key. This is the only time it is shown.</summary>
+    public string Key { get; set; } = string.Empty;
+
+    public AppKeySummary Summary { get; set; } = new();
+}

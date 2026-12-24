@@ -16,7 +16,7 @@ function dashboard(over: Partial<Dashboard> = {}): Dashboard {
   return {
     asOf: AS_OF,
     days: 1,
-    dispatches: 3,
+    mailouts: 3,
     messages: 1240,
     deliveries: { delivered: 1200, queued: 30, failed: 7, rejected: 3 },
     held: 2,
@@ -24,11 +24,11 @@ function dashboard(over: Partial<Dashboard> = {}): Dashboard {
     waiting: 0,
     oldestDueAt: null,
     lastSentAt: "2026-12-10T17:55:00Z",
-    clients: [
+    apps: [
       {
         handle: "acme-live",
         name: "Acme live",
-        dispatches: 3,
+        mailouts: 3,
         messages: 1240,
         deliveries: { delivered: 1200, queued: 30, failed: 7, rejected: 3 },
         lastSubmittedAt: "2026-12-10T17:50:00Z",
@@ -80,7 +80,7 @@ describe("DashboardPage", () => {
       vi.fn(async (input: string) => {
         const url = new URL(input, "http://clip.test");
         if (url.pathname === "/api/auth/session") return json(session);
-        if (url.pathname === "/api/operator/clients") return json([{ handle: "acme-live" }]);
+        if (url.pathname === "/api/operator/apps") return json([{ handle: "acme-live" }]);
         if (url.pathname === "/api/operator/couriers") return json({ ...couriers, ...courier });
         if (url.pathname === "/api/operator/dashboard") {
           const days = Number(url.searchParams.get("days"));
@@ -214,7 +214,7 @@ describe("DashboardPage", () => {
   });
 
   it("says one thing when the window holds no mail", async () => {
-    serve({ dispatches: 0, messages: 0, deliveries: {}, clients: [] });
+    serve({ mailouts: 0, messages: 0, deliveries: {}, apps: [] });
     show();
 
     expect(

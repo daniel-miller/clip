@@ -1,6 +1,6 @@
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Mail;
-using Clip.Cli.Clients;
+using Clip.Cli.Apps;
 
 namespace Clip.Api.Tests;
 
@@ -9,26 +9,26 @@ internal sealed class MemoryAlwaysDeliverChanges : IAlwaysDeliverStore
 {
     private readonly List<AlwaysDeliverChange> _rows = [];
 
-    public HashSet<string> Clients { get; } = new(StringComparer.Ordinal) { "mailer", "learning" };
+    public HashSet<string> Apps { get; } = new(StringComparer.Ordinal) { "mailer", "learning" };
 
-    public Task<IReadOnlyList<AlwaysDeliverChange>> ListAsync(string? client = null, CancellationToken ct = default) =>
+    public Task<IReadOnlyList<AlwaysDeliverChange>> ListAsync(string? app = null, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<AlwaysDeliverChange>>(
-            [.. _rows.Where(x => client is null || x.Client == client)]);
+            [.. _rows.Where(x => app is null || x.App == app)]);
 
     public Task<bool> ReplaceAsync(
-        string client, IReadOnlyList<(string Tag, bool IsAdded)> changes, string by, DateTime at,
+        string app, IReadOnlyList<(string Tag, bool IsAdded)> changes, string by, DateTime at,
         CancellationToken ct = default)
     {
-        if (!Clients.Contains(client))
+        if (!Apps.Contains(app))
             return Task.FromResult(false);
 
         // As the table does it: a change already there keeps who made it and when.
-        _rows.RemoveAll(x => x.Client == client
+        _rows.RemoveAll(x => x.App == app
             && !changes.Any(n => n.Tag.Equals(x.Tag, StringComparison.OrdinalIgnoreCase) && n.IsAdded == x.IsAdded));
 
         foreach (var (tag, isAdded) in changes)
-            if (!_rows.Any(x => x.Client == client && x.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase)))
-                _rows.Add(new AlwaysDeliverChange(client, tag, isAdded, by, at));
+            if (!_rows.Any(x => x.App == app && x.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+                _rows.Add(new AlwaysDeliverChange(app, tag, isAdded, by, at));
 
         return Task.FromResult(true);
     }
@@ -50,18 +50,18 @@ public sealed class AlwaysDeliverRulesTests
         AllowedRecipients = ["@example.org"],
         AlwaysDeliver =
         [
-            new AlwaysDeliverRule { Client = "mailer", Tag = " Password-Reset " },
-            new AlwaysDeliverRule { Client = "mailer", Tag = "email-change" },
-            new AlwaysDeliverRule { Client = "learning", Tag = "enrolment" }
+            new AlwaysDeliverRule { App = "mailer", Tag = " Password-Reset " },
+            new AlwaysDeliverRule { App = "mailer", Tag = "email-change" },
+            new AlwaysDeliverRule { App = "learning", Tag = "enrolment" }
         ]
     };
 
     private AlwaysDeliverRules Rules() => new(_settings, _changes);
 
-    private async Task<string[]> InForce(string? client = null) =>
-        [.. (await Rules().InForceAsync(client)).Select(x => $"{x.Client} {x.Tag}")];
+    private async Task<string[]> InForce(string? app = null) =>
+        [.. (await Rules().InForceAsync(app)).Select(x => $"{x.App} {x.Tag}")];
 
-    private static CourierMessage Message(string client, string tag, int size = 1) => new()
+    private static CourierMessage Message(string app, string tag, int size = 1) => new()
     {
         DeliveryId = Guid.NewGuid(),
         Domain = "mg.globex.example",
@@ -69,9 +69,9 @@ public sealed class AlwaysDeliverRulesTests
         To = "real.person@elsewhere.example",
         Subject = "Your link",
         Html = "<p>Hello.</p>",
-        Client = client,
+        App = app,
         Tag = tag,
-        DispatchSize = size
+        MailoutSize = size
     };
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class AlwaysDeliverRulesTests
     {
         Assert.Equal(["learning enrolment", "mailer email-change", "mailer Password-Reset"], await InForce());
 
-        var tag = (await Rules().ForClientAsync("mailer"))[1];
+        var tag = (await Rules().ForAppAsync("mailer"))[1];
         Assert.True(tag.IsConfigured);
         Assert.False(tag.IsRemoved);
         Assert.Null(tag.ChangedBy);
@@ -87,7 +87,7 @@ public sealed class AlwaysDeliverRulesTests
     }
 
     [Fact]
-    public async Task A_tag_added_applies_to_its_own_client_beside_the_defaults()
+    public async Task A_tag_added_applies_to_its_own_app_beside_the_defaults()
     {
         Assert.True(await Rules().SetAsync(
             "mailer", ["password-reset", "email-change", " magic-link "], "operator/ben@example.org", At));
@@ -95,7 +95,7 @@ public sealed class AlwaysDeliverRulesTests
         Assert.Equal(["mailer email-change", "mailer magic-link", "mailer Password-Reset"], await InForce("mailer"));
         Assert.Equal(["learning enrolment"], await InForce("learning"));
 
-        var added = Assert.Single(await Rules().ForClientAsync("mailer"), x => x.Tag == "magic-link");
+        var added = Assert.Single(await Rules().ForAppAsync("mailer"), x => x.Tag == "magic-link");
         Assert.False(added.IsConfigured);
         Assert.Equal("operator/ben@example.org", added.ChangedBy);
         Assert.Equal(At, added.ChangedAt);
@@ -109,7 +109,7 @@ public sealed class AlwaysDeliverRulesTests
         Assert.Equal(["mailer Password-Reset"], await InForce("mailer"));
 
         // The page still shows it, so it can be given back.
-        var removed = Assert.Single(await Rules().ForClientAsync("mailer"), x => x.IsRemoved);
+        var removed = Assert.Single(await Rules().ForAppAsync("mailer"), x => x.IsRemoved);
         Assert.Equal("email-change", removed.Tag);
         Assert.True(removed.IsConfigured);
         Assert.Equal("operator/ben@example.org", removed.ChangedBy);
@@ -135,11 +135,11 @@ public sealed class AlwaysDeliverRulesTests
         // Configuration now names the tag that was added and drops the one that was taken away.
         _settings.AlwaysDeliver =
         [
-            new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" },
-            new AlwaysDeliverRule { Client = "mailer", Tag = "Magic-Link" }
+            new AlwaysDeliverRule { App = "mailer", Tag = "password-reset" },
+            new AlwaysDeliverRule { App = "mailer", Tag = "Magic-Link" }
         ];
 
-        var tags = await Rules().ForClientAsync("mailer");
+        var tags = await Rules().ForAppAsync("mailer");
 
         Assert.Equal(["Magic-Link", "password-reset"], tags.Select(x => x.Tag));
         Assert.All(tags, x => Assert.True(x.IsConfigured));
@@ -163,14 +163,14 @@ public sealed class AlwaysDeliverRulesTests
     }
 
     [Fact]
-    public async Task No_client_by_that_handle_changes_nothing()
+    public async Task No_app_by_that_handle_changes_nothing()
     {
         Assert.False(await Rules().SetAsync("nobody", ["magic-link"], "operator/ana@example.org", At));
         Assert.Empty(await _changes.ListAsync());
     }
 }
 
-/// <summary>The <c>client_always_deliver</c> table, on a real database.</summary>
+/// <summary>The <c>app_always_deliver</c> table, on a real database.</summary>
 public sealed class AlwaysDeliverStoreTests
 {
     private static readonly DateTime First = new(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc);
@@ -182,7 +182,7 @@ public sealed class AlwaysDeliverStoreTests
         using var database = ThrowawayDatabase.TryCreate();
         if (database is null) return;
         database.Migrate();
-        new ClientAdmin(database.ConnectionString).AddClient("mailer", "Globex Mail");
+        new AppAdmin(database.ConnectionString).AddApp("mailer", "Globex Mail");
         await using var source = Npgsql.NpgsqlDataSource.Create(database.ConnectionString);
         var store = new AlwaysDeliverStore(source);
 
@@ -208,23 +208,23 @@ public sealed class AlwaysDeliverStoreTests
     }
 
     [Fact]
-    public async Task A_change_follows_its_client_to_a_new_handle()
+    public async Task A_change_follows_its_app_to_a_new_handle()
     {
         using var database = ThrowawayDatabase.TryCreate();
         if (database is null) return;
         database.Migrate();
-        new ClientAdmin(database.ConnectionString).AddClient("mailer", "Globex Mail");
+        new AppAdmin(database.ConnectionString).AddApp("mailer", "Globex Mail");
         await using var source = Npgsql.NpgsqlDataSource.Create(database.ConnectionString);
         var store = new AlwaysDeliverStore(source);
 
         await store.ReplaceAsync("mailer", [("magic-link", true)], "operator/ben@example.org", First);
 
-        var editor = new ClientEditor(source);
+        var editor = new AppEditor(source);
         Assert.Equal(
-            ClientEditOutcome.Changed,
-            await editor.EditAsync("mailer", new ClientEdit("globex", "Globex Mail", [])));
+            AppEditOutcome.Changed,
+            await editor.EditAsync("mailer", new AppEdit("globex", "Globex Mail", [])));
 
-        Assert.Equal("globex", Assert.Single(await store.ListAsync()).Client);
+        Assert.Equal("globex", Assert.Single(await store.ListAsync()).App);
         Assert.Empty(await store.ListAsync("mailer"));
         Assert.False(await store.ReplaceAsync("mailer", [], "operator/ben@example.org", Later));
     }

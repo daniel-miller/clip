@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 using Clip.Api.Operators;
 
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -30,11 +30,11 @@ internal sealed class FakeTicketRedeemer : ITicketRedeemer
 /// Signing in and what an operator can read: the real endpoints and reader against a real
 /// database, with the broker stood in for. Each test is a no-op on a machine without Postgres.
 /// </summary>
-public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
+public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<MailoutDatabase>
 {
     private const string Secret = "a-session-secret-of-at-least-32-characters";
 
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
     private readonly WorkerSettings _worker = new() { BatchSize = 10, Concurrency = 2, ImmediateMax = 0 };
@@ -55,8 +55,8 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         AllowedRecipients = ["@example.org"],
         AlwaysDeliver =
         [
-            new AlwaysDeliverRule { Client = "mailer", Tag = " password-reset " },
-            new AlwaysDeliverRule { Client = "learning", Tag = "enrolment" }
+            new AlwaysDeliverRule { App = "mailer", Tag = " password-reset " },
+            new AlwaysDeliverRule { App = "learning", Tag = "enrolment" }
         ],
         Mailgun =
         {
@@ -66,7 +66,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     };
     private readonly WebApplicationFactory<Program>? _app;
 
-    public OperatorEndpointTests(ClipApiFactory factory, DispatchDatabase database)
+    public OperatorEndpointTests(ClipApiFactory factory, MailoutDatabase database)
     {
         _database = database;
         if (database.DataSource is null) return;
@@ -77,7 +77,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
 
         _app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(Signed(database.MailerId)));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(Signed(database.MailerId)));
             services.AddSingleton(database.DataSource);
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton<ICourierSource>(_courier);
@@ -148,7 +148,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         Assert.Equal("stranger@example.org", session!.Email);
         Assert.False(session.IsOperator);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/dispatches")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/mailouts")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/couriers")).StatusCode);
     }
 
@@ -157,7 +157,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     {
         if (NoDatabase) return;
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Browser().GetAsync("operator/dispatches")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Browser().GetAsync("operator/mailouts")).StatusCode);
     }
 
     [Fact]
@@ -165,11 +165,11 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     {
         if (NoDatabase) return;
         var browser = await SignedIn();
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("operator/clients")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("operator/apps")).StatusCode);
 
         _operators.Allowed.Clear();
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/clients")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("operator/apps")).StatusCode);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
 
         _clock.Advance(TimeSpan.FromHours(_operators.SessionHours));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("operator/clients")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("operator/apps")).StatusCode);
     }
 
     [Fact]
@@ -198,44 +198,44 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     {
         if (NoDatabase) return;
 
-        // A client key reads no operator page.
+        // An app key reads no operator page.
         var machine = _app!.CreateClient();
-        machine.DefaultRequestHeaders.Authorization = TestClients.Bearer();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await machine.GetAsync("operator/dispatches")).StatusCode);
+        machine.DefaultRequestHeaders.Authorization = TestApps.Bearer();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await machine.GetAsync("operator/mailouts")).StatusCode);
 
         // An operator's session submits no mail.
         var browser = await SignedIn();
-        var submitted = await browser.PostAsJsonAsync("dispatches", DispatchValidatorTests.Valid());
+        var submitted = await browser.PostAsJsonAsync("mailouts", MailoutValidatorTests.Valid());
         Assert.Equal(HttpStatusCode.Unauthorized, submitted.StatusCode);
     }
 
     // ── Reading ──────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task An_operator_sees_a_clients_dispatch_and_its_deliveries()
+    public async Task An_operator_sees_an_apps_mailout_and_its_deliveries()
     {
         if (NoDatabase) return;
-        var dispatch = await Submit("seen", "Seen by an operator");
+        var mailout = await Submit("seen", "Seen by an operator");
         await _app!.Services.GetRequiredService<DeliveryPump>().RunOnceAsync();
         var browser = await SignedIn();
 
-        var page = await browser.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?search=by%20an%20oper");
+        var page = await browser.GetFromJsonAsync<OperatorMailoutPage>("operator/mailouts?search=by%20an%20oper");
         var listed = Assert.Single(page!.Items);
-        Assert.Equal(dispatch.DispatchId, listed.DispatchId);
-        Assert.Equal("mailer", listed.ClientHandle);
+        Assert.Equal(mailout.MailoutId, listed.MailoutId);
+        Assert.Equal("mailer", listed.AppHandle);
         Assert.Equal("Seen by an operator", listed.Label);
         Assert.Equal(new Dictionary<string, int> { ["queued"] = 2 }, listed.Deliveries);
 
-        // A person arriving from Mailer with a mailout id finds the dispatch by that id.
-        var byId = await browser.GetFromJsonAsync<OperatorDispatchPage>(
-            $"operator/dispatches?search={dispatch.DispatchId.ToString()[..13].ToUpperInvariant()}");
-        Assert.Equal(dispatch.DispatchId, Assert.Single(byId!.Items).DispatchId);
+        // A person arriving from Mailer with a mailout id finds the mailout by that id.
+        var byId = await browser.GetFromJsonAsync<OperatorMailoutPage>(
+            $"operator/mailouts?search={mailout.MailoutId.ToString()[..13].ToUpperInvariant()}");
+        Assert.Equal(mailout.MailoutId, Assert.Single(byId!.Items).MailoutId);
 
-        var one = await browser.GetFromJsonAsync<OperatorDispatch>($"operator/dispatches/{dispatch.DispatchId}");
-        Assert.Equal(DispatchState.Completed, one!.State);
+        var one = await browser.GetFromJsonAsync<OperatorMailout>($"operator/mailouts/{mailout.MailoutId}");
+        Assert.Equal(MailoutState.Completed, one!.State);
 
         var deliveries = await browser.GetFromJsonAsync<OperatorDeliveryPage>(
-            $"operator/dispatches/{dispatch.DispatchId}/deliveries?address=person2");
+            $"operator/mailouts/{mailout.MailoutId}/deliveries?address=person2");
         var delivery = Assert.Single(deliveries!.Items);
         Assert.Equal("person2@example.org", delivery.Address);
         Assert.Equal(DeliveryStatus.Queued, delivery.Status);
@@ -257,43 +257,43 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     }
 
     [Fact]
-    public async Task Dispatches_are_read_newest_first_a_numbered_page_at_a_time()
+    public async Task Mailouts_are_read_newest_first_a_numbered_page_at_a_time()
     {
         if (NoDatabase) return;
         foreach (var name in new[] { "page-a", "page-b", "page-c" })
             await Submit(name, "Paged " + name);
         var browser = await SignedIn();
 
-        var first = await browser.GetFromJsonAsync<OperatorDispatchPage>(
-            "operator/dispatches?search=Paged&pageSize=2");
+        var first = await browser.GetFromJsonAsync<OperatorMailoutPage>(
+            "operator/mailouts?search=Paged&pageSize=2");
         Assert.Equal(["Paged page-c", "Paged page-b"], first!.Items.Select(x => x.Label));
         Assert.Equal(3, first.Total);
         Assert.Equal(1, first.Page);
         Assert.Equal(2, first.PageSize);
 
-        var second = await browser.GetFromJsonAsync<OperatorDispatchPage>(
-            "operator/dispatches?search=Paged&pageSize=2&page=2");
+        var second = await browser.GetFromJsonAsync<OperatorMailoutPage>(
+            "operator/mailouts?search=Paged&pageSize=2&page=2");
         Assert.Equal(["Paged page-a"], second!.Items.Select(x => x.Label));
         Assert.Equal(3, second.Total);
 
         // Past the last page is empty, and still says how many there are.
-        var past = await browser.GetFromJsonAsync<OperatorDispatchPage>(
-            "operator/dispatches?search=Paged&pageSize=2&page=9");
+        var past = await browser.GetFromJsonAsync<OperatorMailoutPage>(
+            "operator/mailouts?search=Paged&pageSize=2&page=9");
         Assert.Empty(past!.Items);
         Assert.Equal(3, past.Total);
 
-        var none = await browser.GetFromJsonAsync<OperatorDispatchPage>("operator/dispatches?search=Paged&state=held");
+        var none = await browser.GetFromJsonAsync<OperatorMailoutPage>("operator/mailouts?search=Paged&state=held");
         Assert.Empty(none!.Items);
         Assert.Equal(0, none.Total);
     }
 
     [Fact]
-    public async Task A_dispatch_s_deliveries_are_read_in_order_a_numbered_page_at_a_time()
+    public async Task A_mailout_s_deliveries_are_read_in_order_a_numbered_page_at_a_time()
     {
         if (NoDatabase) return;
-        var dispatch = await Submit("deliveries-paged", "Deliveries by the page", recipients: 3);
+        var mailout = await Submit("deliveries-paged", "Deliveries by the page", recipients: 3);
         var browser = await SignedIn();
-        var url = $"operator/dispatches/{dispatch.DispatchId}/deliveries";
+        var url = $"operator/mailouts/{mailout.MailoutId}/deliveries";
 
         var first = await browser.GetFromJsonAsync<OperatorDeliveryPage>($"{url}?pageSize=2");
         Assert.Equal(["person1@example.org", "person2@example.org"], first!.Items.Select(x => x.Address));
@@ -310,23 +310,23 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         Assert.Empty(past!.Items);
         Assert.Equal(3, past.Total);
 
-        // The total is of what the filter keeps, not of the whole dispatch.
+        // The total is of what the filter keeps, not of the whole mailout.
         var filtered = await browser.GetFromJsonAsync<OperatorDeliveryPage>($"{url}?address=person3");
         Assert.Equal("person3@example.org", Assert.Single(filtered!.Items).Address);
         Assert.Equal(1, filtered.Total);
     }
 
     [Fact]
-    public async Task An_unknown_state_or_dispatch_is_refused()
+    public async Task An_unknown_state_or_mailout_is_refused()
     {
         if (NoDatabase) return;
         var browser = await SignedIn();
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("operator/dispatches?state=lost")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"operator/dispatches/{Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("operator/mailouts?state=lost")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"operator/mailouts/{Guid.NewGuid()}")).StatusCode);
         Assert.Equal(
             HttpStatusCode.NotFound,
-            (await browser.GetAsync($"operator/dispatches/{Guid.NewGuid()}/deliveries")).StatusCode);
+            (await browser.GetAsync($"operator/mailouts/{Guid.NewGuid()}/deliveries")).StatusCode);
     }
 
     [Fact]
@@ -346,22 +346,22 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         Assert.Equal(["@example.org"], couriers.AllowedRecipients);
         Assert.Equal(
             ["learning enrolment", "mailer password-reset"],
-            couriers.AlwaysDeliver.Select(x => $"{x.Client} {x.Tag}"));
+            couriers.AlwaysDeliver.Select(x => $"{x.App} {x.Tag}"));
     }
 
     [Fact]
     public async Task An_operator_reads_the_message_a_delivery_carries()
     {
         if (NoDatabase) return;
-        var dispatch = await Submit("worded", "Worded");
+        var mailout = await Submit("worded", "Worded");
         var browser = await SignedIn();
         var deliveries = await browser.GetFromJsonAsync<OperatorDeliveryPage>(
-            $"operator/dispatches/{dispatch.DispatchId}/deliveries");
+            $"operator/mailouts/{mailout.MailoutId}/deliveries");
 
         var message = await browser.GetFromJsonAsync<OperatorMessage>(
             $"operator/deliveries/{deliveries!.Items[0].DeliveryId}/message");
 
-        var sent = DispatchValidatorTests.Valid();
+        var sent = MailoutValidatorTests.Valid();
         Assert.Equal("person1@example.org", message!.ToAddress);
         Assert.Equal(sent.Sender!.FromAddress, message.FromAddress);
         Assert.Equal(sent.Subject, message.Subject);
@@ -424,7 +424,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     }
 
     [Fact]
-    public async Task Shredded_mail_names_its_client_and_dispatch_where_Clip_has_the_delivery()
+    public async Task Shredded_mail_names_its_app_and_mailout_where_Clip_has_the_delivery()
     {
         if (NoDatabase) return;
         var folder = Path.Combine(Path.GetTempPath(), "clip-shredded-" + Guid.NewGuid().ToString("N"));
@@ -432,7 +432,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
 
         try
         {
-            var dispatch = await Submit("shredded", "Shredded and found");
+            var mailout = await Submit("shredded", "Shredded and found");
             var deliveryId = TestIds.Delivery("operator-shredded", 1);
 
             var courier = new ShredderCourier(
@@ -456,14 +456,14 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
 
             Assert.Equal(3, list!.Items.Count);
             var found = Assert.Single(list.Items, x => x.DeliveryId == deliveryId);
-            Assert.Equal(dispatch.DispatchId, found.DispatchId);
-            Assert.False(string.IsNullOrEmpty(found.Client));
+            Assert.Equal(mailout.MailoutId, found.MailoutId);
+            Assert.False(string.IsNullOrEmpty(found.App));
             Assert.All(
                 list.Items.Where(x => x.DeliveryId != deliveryId),
                 x =>
                 {
-                    Assert.Null(x.DispatchId);
-                    Assert.Null(x.Client);
+                    Assert.Null(x.MailoutId);
+                    Assert.Null(x.App);
                 });
         }
         finally
@@ -473,15 +473,15 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
     }
 
     [Fact]
-    public async Task Clients_are_listed_with_their_domains()
+    public async Task Apps_are_listed_with_their_domains()
     {
         if (NoDatabase) return;
         var browser = await SignedIn();
 
-        var clients = (await browser.GetFromJsonAsync<List<OperatorClient>>("operator/clients"))!;
+        var apps = (await browser.GetFromJsonAsync<List<OperatorApp>>("operator/apps"))!;
 
-        Assert.Equal(["learning", "mailer"], clients.Select(x => x.Handle));
-        Assert.All(clients, x => Assert.True(x.IsEnabled));
+        Assert.Equal(["learning", "mailer"], apps.Select(x => x.Handle));
+        Assert.All(apps, x => Assert.True(x.IsEnabled));
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         // Submitted and not yet sent: counted in the window, and waiting now.
         var waiting = (await browser.GetFromJsonAsync<OperatorDashboard>("operator/dashboard"))!;
         Assert.Equal(1, waiting.Days);
-        Assert.Equal(before.Dispatches + 1, waiting.Dispatches);
+        Assert.Equal(before.Mailouts + 1, waiting.Mailouts);
         Assert.Equal(before.Messages + 3, waiting.Messages);
         Assert.Equal(before.Waiting + 3, waiting.Waiting);
         Assert.NotNull(waiting.OldestDueAt);
@@ -510,7 +510,7 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         Assert.NotNull(sent.LastSentAt);
         Assert.Equal(sent.Messages, sent.Deliveries.Values.Sum());
 
-        var mailer = Assert.Single(sent.Clients, x => x.Handle == "mailer");
+        var mailer = Assert.Single(sent.Apps, x => x.Handle == "mailer");
         Assert.True(mailer.Deliveries.GetValueOrDefault(DeliveryStatus.Queued) >= 3);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await browser.GetAsync("operator/dashboard?days=0")).StatusCode);
@@ -519,10 +519,10 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static ClientKeyRecord Signed(Guid clientId)
+    private static AppKeyRecord Signed(Guid appId)
     {
-        var record = TestClients.Mailer();
-        record.ClientId = clientId;
+        var record = TestApps.Mailer();
+        record.AppId = appId;
         return record;
     }
 
@@ -538,11 +538,11 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         return browser;
     }
 
-    private async Task<DispatchResponse> Submit(string name, string label, int recipients = 2)
+    private async Task<MailoutResponse> Submit(string name, string label, int recipients = 2)
     {
         name = "operator-" + name;
 
-        var request = DispatchValidatorTests.Valid(name);
+        var request = MailoutValidatorTests.Valid(name);
         request.Label = label;
         request.Recipients =
         [
@@ -554,10 +554,10 @@ public sealed class OperatorEndpointTests : IClassFixture<ClipApiFactory>, IClas
         ];
 
         var client = _app!.CreateClient();
-        client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
 
-        var response = await client.PostAsJsonAsync("dispatches", request);
+        var response = await client.PostAsJsonAsync("mailouts", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<DispatchResponse>())!;
+        return (await response.Content.ReadFromJsonAsync<MailoutResponse>())!;
     }
 }

@@ -37,12 +37,12 @@ function Rules({ rules }: { rules: AlwaysDeliverTag[] }) {
   return (
     <ul className="pl-4">
       {rules.map((rule) => (
-        <li key={`${rule.client} ${rule.tag}`} className="text-sm">
+        <li key={`${rule.app} ${rule.tag}`} className="text-sm">
           <Link
-            to={`/apps/${encodeURIComponent(rule.client)}`}
+            to={`/apps/${encodeURIComponent(rule.app)}`}
             className="text-link font-mono hover:underline"
           >
-            {rule.client}
+            {rule.app}
           </Link>{" "}
           tagged <span className="font-mono">{rule.tag}</span>
           {!rule.isConfigured && rule.changedBy && (

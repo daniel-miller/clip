@@ -20,7 +20,7 @@ const couriers: Couriers = {
   allowedRecipients: ["tester@example.org"],
   alwaysDeliver: [
     {
-      client: "mailer",
+      app: "mailer",
       tag: "password-reset",
       isConfigured: true,
       isRemoved: false,
@@ -79,7 +79,7 @@ function show(ui: React.ReactNode) {
 
 describe("CouriersPage", () => {
   const added = {
-    client: "learning",
+    app: "learning",
     tag: "enrolment",
     isConfigured: false,
     isRemoved: false,
@@ -119,7 +119,7 @@ describe("CouriersPage", () => {
     expect(screen.queryByText("enrolment")).not.toBeInTheDocument();
   });
 
-  it("lists each client's tag that goes past the allow-list, and who added it", async () => {
+  it("lists each app's tag that goes past the allow-list, and who added it", async () => {
     serve({ ...couriers, alwaysDeliver: [...couriers.alwaysDeliver, added] });
     show(<CouriersPage />);
 
@@ -169,7 +169,7 @@ describe("CouriersPage", () => {
 
 describe("AllowListPanel", () => {
   const added = {
-    client: "learning",
+    app: "learning",
     tag: "enrolment",
     isConfigured: false,
     isRemoved: false,

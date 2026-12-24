@@ -7,7 +7,7 @@ namespace Clip.Api.Delivering;
 public sealed class WorkerSettings
 {
     /// <summary>
-    /// Whether this instance sends. False leaves it accepting dispatches and sending none,
+    /// Whether this instance sends. False leaves it accepting mailouts and sending none,
     /// which is how a second instance, or a test, stays out of the queue.
     /// </summary>
     public bool Enabled { get; set; } = true;
@@ -40,20 +40,20 @@ public sealed class WorkerSettings
     public int MaxAttempts { get; set; } = 6;
 
     /// <summary>
-    /// How long a dispatch may stay open before it is cancelled as abandoned. A client fills
-    /// and seals a dispatch in seconds; one still open after this long was left by a client
+    /// How long a mailout may stay open before it is cancelled as abandoned. An app fills
+    /// and seals a mailout in seconds; one still open after this long was left by an app
     /// that failed partway.
     /// </summary>
     public int OpenMinutes { get; set; } = 60;
 
     /// <summary>
-    /// How many days after a dispatch is completed or cancelled its message bodies and files
+    /// How many days after a mailout is completed or cancelled its message bodies and files
     /// are removed. What happened to each recipient is kept. Zero keeps everything for ever.
     /// </summary>
     public int RetainDays { get; set; } = 30;
 
     /// <summary>
-    /// The most recipients a dispatch may have and still be sent by the request that
+    /// The most recipients a mailout may have and still be sent by the request that
     /// submitted it. Anything larger, and anything scheduled, is left for the worker. Zero
     /// sends nothing in the request.
     /// </summary>

@@ -8,7 +8,7 @@ namespace Clip.Api.Mail;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The one endpoint a stranger can reach, so what authenticates it matters. There is no client
+/// The one endpoint a stranger can reach, so what authenticates it matters. There is no app
 /// key, because Mailgun has none to send. The credential is the signature: an HMAC over the
 /// timestamp and token, keyed with a secret only Mailgun and this deployment hold. An unsigned
 /// request is refused before anything is read out of it, and a correctly signed one that is

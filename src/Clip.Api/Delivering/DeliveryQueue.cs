@@ -16,7 +16,7 @@ public sealed class ClaimedDelivery
 {
     public Guid DeliveryId { get; set; }
 
-    public Guid DispatchId { get; set; }
+    public Guid MailoutId { get; set; }
 
     /// <summary>Which claim of the delivery this is. Quoted back when the outcome is recorded.</summary>
     public int Attempt { get; set; }
@@ -29,7 +29,7 @@ public sealed class ClaimedDelivery
 
     public string[] Bcc { get; set; } = [];
 
-    /// <summary>The recipient's own subject, or the dispatch's when it has none.</summary>
+    /// <summary>The recipient's own subject, or the mailout's when it has none.</summary>
     public string Subject { get; set; } = string.Empty;
 
     public string? Html { get; set; }
@@ -52,13 +52,13 @@ public sealed class ClaimedDelivery
 
     public string Variables { get; set; } = "{}";
 
-    /// <summary>The handle of the client whose dispatch this is.</summary>
-    public string Client { get; set; } = string.Empty;
+    /// <summary>The handle of the app whose mailout this is.</summary>
+    public string App { get; set; } = string.Empty;
 
-    /// <summary>How many deliveries the dispatch holds, this one included.</summary>
-    public int DispatchSize { get; set; }
+    /// <summary>How many deliveries the mailout holds, this one included.</summary>
+    public int MailoutSize { get; set; }
 
-    /// <summary>The dispatch's files, which go with every one of its deliveries.</summary>
+    /// <summary>The mailout's files, which go with every one of its deliveries.</summary>
     public IReadOnlyList<ClaimedAttachment> Attachments { get; set; } = [];
 
     public CourierMessage ToMessage(AttachmentFiles files) => new()
@@ -76,8 +76,8 @@ public sealed class ClaimedDelivery
         Text = Text,
         Tag = Tag,
         Priority = Priority,
-        Client = Client,
-        DispatchSize = DispatchSize,
+        App = App,
+        MailoutSize = MailoutSize,
         Variables = JsonSerializer.Deserialize<Dictionary<string, string>>(Variables) ?? [],
         Attachments =
         [
@@ -86,16 +86,16 @@ public sealed class ClaimedDelivery
                 Name = x.Name,
                 ContentType = x.ContentType,
                 ContentId = x.ContentId,
-                Path = files.PathFor(DispatchId, x.Sha256)
+                Path = files.PathFor(MailoutId, x.Sha256)
             })
         ]
     };
 }
 
-/// <summary>One of a dispatch's files, as the worker needs it to build a message.</summary>
+/// <summary>One of a mailout's files, as the worker needs it to build a message.</summary>
 public sealed class ClaimedAttachment
 {
-    public Guid DispatchId { get; set; }
+    public Guid MailoutId { get; set; }
 
     public string Name { get; set; } = string.Empty;
 
@@ -120,19 +120,19 @@ public interface IDeliveryQueue
         string worker, int batch, DateTime now, string[]? paused = null, CancellationToken ct = default);
 
     /// <summary>
-    /// Claims every waiting delivery of one dispatch for <paramref name="worker"/>, provided
-    /// the dispatch is ready and due. This is how the request that seals a small dispatch
+    /// Claims every waiting delivery of one mailout for <paramref name="worker"/>, provided
+    /// the mailout is ready and due. This is how the request that seals a small mailout
     /// takes it for itself. Returns how many it claimed.
     /// </summary>
-    Task<int> ClaimDispatchAsync(
-        Guid dispatchId, string worker, DateTime now, CancellationToken ct = default);
+    Task<int> ClaimMailoutAsync(
+        Guid mailoutId, string worker, DateTime now, CancellationToken ct = default);
 
     /// <summary>
-    /// The deliveries of one dispatch that <paramref name="worker"/> already holds, with the
-    /// dispatch's files. This is how a request sends its own small dispatch itself.
+    /// The deliveries of one mailout that <paramref name="worker"/> already holds, with the
+    /// mailout's files. This is how a request sends its own small mailout itself.
     /// </summary>
     Task<IReadOnlyList<ClaimedDelivery>> TakeClaimedAsync(
-        Guid dispatchId, string worker, CancellationToken ct = default);
+        Guid mailoutId, string worker, CancellationToken ct = default);
 
     /// <summary>
     /// The courier took the message. False when the claim was no longer this worker's.
@@ -163,24 +163,24 @@ public interface IDeliveryQueue
         DateTime claimedBefore, int maxAttempts, DateTime now, CancellationToken ct = default);
 
     /// <summary>
-    /// Cancels dispatches opened before <paramref name="openedBefore"/> and never sealed: the
-    /// client that was filling them has given up or died. Returns how many were cancelled.
+    /// Cancels mailouts opened before <paramref name="openedBefore"/> and never sealed: the
+    /// app that was filling them has given up or died. Returns how many were cancelled.
     /// </summary>
     Task<int> AbandonOpenAsync(DateTime openedBefore, DateTime now, CancellationToken ct = default);
 
     /// <summary>
     /// Removes the message bodies and file records of up to <paramref name="limit"/>
-    /// dispatches that finished before <paramref name="finishedBefore"/>, and returns their
+    /// mailouts that finished before <paramref name="finishedBefore"/>, and returns their
     /// ids so the files themselves can be deleted. Statuses and subjects are kept.
     /// </summary>
     Task<IReadOnlyList<Guid>> SweepAsync(
         DateTime finishedBefore, DateTime now, int limit, CancellationToken ct = default);
 
     /// <summary>
-    /// Marks each of these dispatches completed if none of its deliveries is still waiting.
+    /// Marks each of these mailouts completed if none of its deliveries is still waiting.
     /// </summary>
-    Task<int> CompleteDispatchesAsync(
-        IReadOnlyCollection<Guid> dispatchIds, DateTime now, CancellationToken ct = default);
+    Task<int> CompleteMailoutsAsync(
+        IReadOnlyCollection<Guid> mailoutIds, DateTime now, CancellationToken ct = default);
 }
 
 public sealed class DeliveryQueue : IDeliveryQueue
@@ -190,49 +190,49 @@ public sealed class DeliveryQueue : IDeliveryQueue
     // rows as taken before the lock is released. Two workers running this together get
     // disjoint sets, and neither waits for the other.
     //
-    // A delivery is due when it is pending, its own time has come, and its dispatch is ready
-    // and not scheduled for later. The dispatch row is share-locked for the length of the
+    // A delivery is due when it is pending, its own time has come, and its mailout is ready
+    // and not scheduled for later. The mailout row is share-locked for the length of the
     // statement, so a hold or a cancel that commits at the same instant is seen: Postgres
     // rechecks the conditions against the row as it now is before handing it over.
-    // Everything needed to send one delivery, read from the delivery (v), its dispatch (d) and
-    // the client (c) the dispatch belongs to.
+    // Everything needed to send one delivery, read from the delivery (v), its mailout (d) and
+    // the app (c) the mailout belongs to.
     private const string Projection = """
             v.delivery_id                                   as DeliveryId,
-            v.dispatch_id                                   as DispatchId,
+            v.mailout_id                                   as MailoutId,
             v.delivery_attempt_count                        as Attempt,
             v.delivery_address                              as Address,
             v.delivery_name                                 as Name,
             v.delivery_cc                                   as Cc,
             v.delivery_bcc                                  as Bcc,
-            coalesce(v.delivery_subject, d.dispatch_subject) as Subject,
-            coalesce(v.delivery_html, d.dispatch_html)       as Html,
-            coalesce(v.delivery_text, d.dispatch_text)       as Text,
-            d.dispatch_domain                               as Domain,
-            d.dispatch_from_name                            as FromName,
-            d.dispatch_from_address                         as FromAddress,
-            d.dispatch_reply_to                             as ReplyTo,
-            d.dispatch_sender_address                       as SenderAddress,
-            d.dispatch_tag                                  as Tag,
-            d.dispatch_priority                             as Priority,
-            d.dispatch_variables::text                      as Variables,
-            c.client_handle                                 as Client,
-            d.dispatch_delivery_count                       as DispatchSize
+            coalesce(v.delivery_subject, m.mailout_subject) as Subject,
+            coalesce(v.delivery_html, m.mailout_html)       as Html,
+            coalesce(v.delivery_text, m.mailout_text)       as Text,
+            m.mailout_domain                               as Domain,
+            m.mailout_from_name                            as FromName,
+            m.mailout_from_address                         as FromAddress,
+            m.mailout_reply_to                             as ReplyTo,
+            m.mailout_sender_address                       as SenderAddress,
+            m.mailout_tag                                  as Tag,
+            m.mailout_priority                             as Priority,
+            m.mailout_variables::text                      as Variables,
+            a.app_handle                                 as App,
+            m.mailout_delivery_count                       as MailoutSize
         """;
 
     private const string ClaimSql = $"""
         with due as (
             select v.delivery_id
             from public.delivery v
-            join public.dispatch d on d.dispatch_id = v.dispatch_id
+            join public.mailout m on m.mailout_id = v.mailout_id
             where v.delivery_status = 'pending'
               and v.delivery_next_attempt_at <= @now
-              and d.dispatch_state = 'ready'
-              and (d.dispatch_send_at is null or d.dispatch_send_at <= @now)
-              and not (d.dispatch_domain = any(@paused))
+              and m.mailout_state = 'ready'
+              and (m.mailout_send_at is null or m.mailout_send_at <= @now)
+              and not (m.mailout_domain = any(@paused))
             order by v.delivery_next_attempt_at, v.delivery_number
             limit @batch
             for update of v skip locked
-            for share of d
+            for share of m
         )
         update public.delivery v
         set delivery_status = 'sending',
@@ -240,28 +240,28 @@ public sealed class DeliveryQueue : IDeliveryQueue
             delivery_claimed_by = @worker,
             delivery_attempt_count = v.delivery_attempt_count + 1,
             delivery_updated_at = @now
-        from due, public.dispatch d, public.client c
+        from due, public.mailout m, public.app a
         where v.delivery_id = due.delivery_id
-          and d.dispatch_id = v.dispatch_id
-          and c.client_id = d.client_id
+          and m.mailout_id = v.mailout_id
+          and a.app_id = m.app_id
         returning
         {Projection};
         """;
 
-    // A request taking the whole of a small dispatch it has just sealed. Deliveries a worker
+    // A request taking the whole of a small mailout it has just sealed. Deliveries a worker
     // got to first are passed over, not waited for.
-    private const string ClaimDispatchSql = """
+    private const string ClaimMailoutSql = """
         with due as (
             select v.delivery_id
             from public.delivery v
-            join public.dispatch d on d.dispatch_id = v.dispatch_id
-            where v.dispatch_id = @dispatchId
+            join public.mailout m on m.mailout_id = v.mailout_id
+            where v.mailout_id = @mailoutId
               and v.delivery_status = 'pending'
               and v.delivery_next_attempt_at <= @now
-              and d.dispatch_state = 'ready'
-              and (d.dispatch_send_at is null or d.dispatch_send_at <= @now)
+              and m.mailout_state = 'ready'
+              and (m.mailout_send_at is null or m.mailout_send_at <= @now)
             for update of v skip locked
-            for share of d
+            for share of m
         )
         update public.delivery v
         set delivery_status = 'sending',
@@ -278,9 +278,9 @@ public sealed class DeliveryQueue : IDeliveryQueue
         select
         {Projection}
         from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
-        join public.client c on c.client_id = d.client_id
-        where v.dispatch_id = @dispatchId
+        join public.mailout m on m.mailout_id = v.mailout_id
+        join public.app a on a.app_id = m.app_id
+        where v.mailout_id = @mailoutId
           and v.delivery_status = 'sending'
           and v.delivery_claimed_by = @worker
         order by v.delivery_number;
@@ -351,58 +351,58 @@ public sealed class DeliveryQueue : IDeliveryQueue
         """;
 
     private const string CompleteSql = """
-        update public.dispatch d
-        set dispatch_state = 'completed',
-            dispatch_completed_at = @now
-        where d.dispatch_id = any(@dispatchIds)
-          and d.dispatch_state = 'ready'
+        update public.mailout m
+        set mailout_state = 'completed',
+            mailout_completed_at = @now
+        where m.mailout_id = any(@mailoutIds)
+          and m.mailout_state = 'ready'
           and not exists (
               select 1 from public.delivery v
-              where v.dispatch_id = d.dispatch_id
+              where v.mailout_id = m.mailout_id
                 and v.delivery_status in ('pending', 'sending'));
         """;
 
-    // A few dispatches at a time, oldest first, each one whole: its deliveries' bodies, its
+    // A few mailouts at a time, oldest first, each one whole: its deliveries' bodies, its
     // own shared body, and its file records go together with the stamp that says so.
     private const string SweepSql = """
         with old as (
-            select dispatch_id
-            from public.dispatch
-            where dispatch_swept_at is null
-              and dispatch_state in ('completed', 'cancelled')
-              and coalesce(dispatch_completed_at, dispatch_cancelled_at) < @finishedBefore
-            order by coalesce(dispatch_completed_at, dispatch_cancelled_at)
+            select mailout_id
+            from public.mailout
+            where mailout_swept_at is null
+              and mailout_state in ('completed', 'cancelled')
+              and coalesce(mailout_completed_at, mailout_cancelled_at) < @finishedBefore
+            order by coalesce(mailout_completed_at, mailout_cancelled_at)
             limit @limit
             for update skip locked
         ),
         bodies as (
             update public.delivery
             set delivery_html = null, delivery_text = null
-            where dispatch_id in (select dispatch_id from old)
+            where mailout_id in (select mailout_id from old)
               and (delivery_html is not null or delivery_text is not null)
         ),
         files as (
-            delete from public.dispatch_attachment
-            where dispatch_id in (select dispatch_id from old)
+            delete from public.mailout_attachment
+            where mailout_id in (select mailout_id from old)
         ),
         events as (
             update public.delivery_event e
             set delivery_event_payload = null
             from public.delivery v
             where v.delivery_id = e.delivery_id
-              and v.dispatch_id in (select dispatch_id from old)
+              and v.mailout_id in (select mailout_id from old)
               and e.delivery_event_payload is not null
         )
-        update public.dispatch d
-        set dispatch_html = null,
-            dispatch_text = null,
-            dispatch_swept_at = @now
+        update public.mailout m
+        set mailout_html = null,
+            mailout_text = null,
+            mailout_swept_at = @now
         from old
-        where d.dispatch_id = old.dispatch_id
-        returning d.dispatch_id;
+        where m.mailout_id = old.mailout_id
+        returning m.mailout_id;
         """;
 
-    // An event that matched no delivery belongs to no dispatch, so it is removed by its own
+    // An event that matched no delivery belongs to no mailout, so it is removed by its own
     // age: mail from another environment, and tests from the courier's console.
     private const string PruneEventsSql = """
         delete from public.delivery_event
@@ -412,31 +412,31 @@ public sealed class DeliveryQueue : IDeliveryQueue
 
     private const string AttachmentsSql = """
         select
-            dispatch_id                       as DispatchId,
-            dispatch_attachment_name          as Name,
-            dispatch_attachment_content_type  as ContentType,
-            dispatch_attachment_content_id    as ContentId,
-            dispatch_attachment_sha256        as Sha256
-        from public.dispatch_attachment
-        where dispatch_id = any(@dispatchIds)
-        order by dispatch_attachment_created_at, dispatch_attachment_name;
+            mailout_id                       as MailoutId,
+            mailout_attachment_name          as Name,
+            mailout_attachment_content_type  as ContentType,
+            mailout_attachment_content_id    as ContentId,
+            mailout_attachment_sha256        as Sha256
+        from public.mailout_attachment
+        where mailout_id = any(@mailoutIds)
+        order by mailout_attachment_created_at, mailout_attachment_name;
         """;
 
     private const string AbandonOpenSql = """
         with abandoned as (
-            update public.dispatch
-            set dispatch_state = 'cancelled',
-                dispatch_cancelled_at = @now,
-                dispatch_cancelled_by = 'clip/never-sealed'
-            where dispatch_state = 'open'
-              and dispatch_created_at < @openedBefore
-            returning dispatch_id
+            update public.mailout
+            set mailout_state = 'cancelled',
+                mailout_cancelled_at = @now,
+                mailout_cancelled_by = 'clip/never-sealed'
+            where mailout_state = 'open'
+              and mailout_created_at < @openedBefore
+            returning mailout_id
         ),
         swept as (
             update public.delivery
             set delivery_status = 'cancelled',
                 delivery_updated_at = @now
-            where dispatch_id in (select dispatch_id from abandoned)
+            where mailout_id in (select mailout_id from abandoned)
               and delivery_status = 'pending'
         )
         select count(*)::int from abandoned;
@@ -456,41 +456,41 @@ public sealed class DeliveryQueue : IDeliveryQueue
         if (claimed.Count == 0)
             return claimed;
 
-        // A batch usually belongs to one or two dispatches, so their files are read once
+        // A batch usually belongs to one or two mailouts, so their files are read once
         // here and shared by every delivery, not joined onto each row.
-        var dispatchIds = claimed.Select(x => x.DispatchId).Distinct().ToArray();
+        var mailoutIds = claimed.Select(x => x.MailoutId).Distinct().ToArray();
         var attachments = (await connection.QueryAsync<ClaimedAttachment>(
-            new CommandDefinition(AttachmentsSql, new { dispatchIds }, cancellationToken: ct)))
-            .ToLookup(x => x.DispatchId);
+            new CommandDefinition(AttachmentsSql, new { mailoutIds }, cancellationToken: ct)))
+            .ToLookup(x => x.MailoutId);
 
         foreach (var delivery in claimed)
-            delivery.Attachments = [.. attachments[delivery.DispatchId]];
+            delivery.Attachments = [.. attachments[delivery.MailoutId]];
 
         return claimed;
     }
 
-    public async Task<int> ClaimDispatchAsync(
-        Guid dispatchId, string worker, DateTime now, CancellationToken ct = default)
+    public async Task<int> ClaimMailoutAsync(
+        Guid mailoutId, string worker, DateTime now, CancellationToken ct = default)
     {
         await using var connection = await _dataSource.OpenConnectionAsync(ct);
         return await connection.ExecuteAsync(new CommandDefinition(
-            ClaimDispatchSql, new { dispatchId, worker, now }, cancellationToken: ct));
+            ClaimMailoutSql, new { mailoutId, worker, now }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<ClaimedDelivery>> TakeClaimedAsync(
-        Guid dispatchId, string worker, CancellationToken ct = default)
+        Guid mailoutId, string worker, CancellationToken ct = default)
     {
         await using var connection = await _dataSource.OpenConnectionAsync(ct);
         var claimed = (await connection.QueryAsync<ClaimedDelivery>(new CommandDefinition(
-            SelectClaimedSql, new { dispatchId, worker }, cancellationToken: ct))).AsList();
+            SelectClaimedSql, new { mailoutId, worker }, cancellationToken: ct))).AsList();
 
         if (claimed.Count == 0)
             return claimed;
 
-        // A dispatch sealed in the request that created it has no files. One that was opened,
+        // A mailout sealed in the request that created it has no files. One that was opened,
         // given files and then sealed does.
         var attachments = (await connection.QueryAsync<ClaimedAttachment>(new CommandDefinition(
-            AttachmentsSql, new { dispatchIds = new[] { dispatchId } }, cancellationToken: ct)))
+            AttachmentsSql, new { mailoutIds = new[] { mailoutId } }, cancellationToken: ct)))
             .AsList();
 
         foreach (var delivery in claimed)
@@ -560,15 +560,15 @@ public sealed class DeliveryQueue : IDeliveryQueue
             SweepSql, new { finishedBefore, now, limit }, cancellationToken: ct))).AsList();
     }
 
-    public async Task<int> CompleteDispatchesAsync(
-        IReadOnlyCollection<Guid> dispatchIds, DateTime now, CancellationToken ct = default)
+    public async Task<int> CompleteMailoutsAsync(
+        IReadOnlyCollection<Guid> mailoutIds, DateTime now, CancellationToken ct = default)
     {
-        if (dispatchIds.Count == 0)
+        if (mailoutIds.Count == 0)
             return 0;
 
         await using var connection = await _dataSource.OpenConnectionAsync(ct);
         return await connection.ExecuteAsync(new CommandDefinition(
-            CompleteSql, new { dispatchIds = dispatchIds.ToArray(), now }, cancellationToken: ct));
+            CompleteSql, new { mailoutIds = mailoutIds.ToArray(), now }, cancellationToken: ct));
     }
 
     private async Task<bool> UpdateAsync(string sql, object parameters, CancellationToken ct)

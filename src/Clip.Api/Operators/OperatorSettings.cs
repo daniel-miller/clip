@@ -5,7 +5,7 @@ namespace Clip.Api.Operators;
 /// </summary>
 /// <remarks>
 /// People sign in through one company's identity provider, by way of its SAML broker. An
-/// address on the list is an operator, who sees every client's mail and how the deployment is
+/// address on the list is an operator, who sees every app's mail and how the deployment is
 /// set up. Anyone else has no access at all: there is nothing in between.
 /// </remarks>
 public sealed class OperatorSettings

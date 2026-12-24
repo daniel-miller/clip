@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Pager } from "@/components/SearchPage";
-import { DispatchesPage } from "@/routes/DispatchesPage";
-import type { Client, Session } from "@/lib/types";
+import { MailoutsPage } from "@/routes/MailoutsPage";
+import type { App, Session } from "@/lib/types";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -47,7 +47,7 @@ describe("Pager", () => {
   });
 });
 
-describe("DispatchesPage", () => {
+describe("MailoutsPage", () => {
   const session: Session = {
     email: "ana@example.org",
     company: "acme",
@@ -55,7 +55,7 @@ describe("DispatchesPage", () => {
     environment: "Local",
   };
 
-  const clients: Partial<Client>[] = [
+  const apps: Partial<App>[] = [
     { handle: "mailer", name: "Mailer" },
     { handle: "learning", name: "Learning" },
   ];
@@ -67,7 +67,7 @@ describe("DispatchesPage", () => {
     });
   }
 
-  /** The dispatch list requests, as the query strings they were made with. */
+  /** The mailout list requests, as the query strings they were made with. */
   function serve() {
     const asked: URLSearchParams[] = [];
     vi.stubGlobal(
@@ -75,7 +75,7 @@ describe("DispatchesPage", () => {
       vi.fn(async (input: string) => {
         const url = new URL(input, "http://clip.test");
         if (url.pathname === "/api/auth/session") return json(session);
-        if (url.pathname === "/api/operator/clients") return json(clients);
+        if (url.pathname === "/api/operator/apps") return json(apps);
         asked.push(url.searchParams);
         return json({ items: [], total: 0, page: 1, pageSize: 25 });
       }),
@@ -92,7 +92,7 @@ describe("DispatchesPage", () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[entry]}>
-          <DispatchesPage />
+          <MailoutsPage />
           <Address />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -110,18 +110,18 @@ describe("DispatchesPage", () => {
 
     const first = listed(asked)[0];
     expect(first.get("state")).toBe("held");
-    expect(first.get("client")).toBe("mailer");
+    expect(first.get("app")).toBe("mailer");
     expect(first.get("page")).toBe("1");
   });
 
   it("still reads the app filter from an address saved under its old name, and clears it", async () => {
     const user = userEvent.setup();
     const asked = serve();
-    show("/mailouts?client=mailer");
+    show("/mailouts?app=mailer");
 
     await user.click(await screen.findByRole("button", { name: /Mailer/ }));
 
-    expect(listed(asked)[0].get("client")).toBe("mailer");
+    expect(listed(asked)[0].get("app")).toBe("mailer");
     await waitFor(() => expect(screen.getByLabelText("Address")).toHaveTextContent(/^$/));
   });
 

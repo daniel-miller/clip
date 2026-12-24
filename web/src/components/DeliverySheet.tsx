@@ -198,7 +198,7 @@ export function DeliverySheet({
   onClose,
 }: {
   delivery: Delivery | null;
-  /** Whether the dispatch can still send anything. A cancelled or swept one cannot. */
+  /** Whether the mailout can still send anything. A cancelled or swept one cannot. */
   canSend: boolean;
   onChanged: (delivery: Delivery) => void;
   onClose: () => void;

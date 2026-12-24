@@ -27,7 +27,7 @@ import { formatAbsolute, formatDate } from "@/lib/dates";
 import { eventTypeText } from "@/lib/status";
 import {
   courierEventTypes,
-  type Client,
+  type App,
   type EventQueuePart,
   type ReportedEventPage,
 } from "@/lib/types";
@@ -51,7 +51,7 @@ const MATCHED_LABEL: Record<string, string> = {
 export function EventsPage() {
   const [params, setParams] = useSearchParams();
   const type = params.get("type") ?? "";
-  const client = params.get("app") ?? params.get("client") ?? "";
+  const app = params.get("app") ?? params.get("client") ?? "";
   const matched = params.get("matched") ?? "";
   // The two parts of a queue's name, whatever this deployment calls them.
   const queue1 = params.get("queue1") ?? "";
@@ -81,11 +81,11 @@ export function EventsPage() {
   );
 
   const settled = useDebouncedValue(search.trim(), 300);
-  const filtering = Boolean(type || client || matched || queue1 || queue2 || settled);
+  const filtering = Boolean(type || app || matched || queue1 || queue2 || settled);
 
-  const clients = useQuery({
-    queryKey: ["clients"],
-    queryFn: () => api<Client[]>("/operator/clients"),
+  const apps = useQuery({
+    queryKey: ["apps"],
+    queryFn: () => api<App[]>("/operator/apps"),
   });
 
   // The parts of the senders' queue names, such as an environment, each a filter of its own.
@@ -101,12 +101,12 @@ export function EventsPage() {
   ].filter((x) => x.part && (x.part.values.length > 0 || x.value));
 
   const events = useQuery({
-    queryKey: ["reported-events", type, client, matched, queue1, queue2, settled, page],
+    queryKey: ["reported-events", type, app, matched, queue1, queue2, settled, page],
     queryFn: () =>
       api<ReportedEventPage>(
         withQuery("/operator/events", {
           type,
-          client,
+          app,
           matched,
           queue1,
           queue2,
@@ -142,11 +142,11 @@ export function EventsPage() {
     if (events.data && !events.isPlaceholderData && page > totalPages) toPage(totalPages);
   }, [events.data, events.isPlaceholderData, page, totalPages, toPage]);
 
-  const clientName = clients.data?.find((c) => c.handle === client)?.name ?? client;
+  const appName = apps.data?.find((c) => c.handle === app)?.name ?? app;
 
   const chips = [
     type && { key: "type", label: type, clear: () => update({ type: "" }) },
-    client && { key: "client", label: clientName, clear: () => update({ app: "" }) },
+    app && { key: "app", label: appName, clear: () => update({ app: "" }) },
     matched && {
       key: "matched",
       label: MATCHED_LABEL[matched] ?? matched,
@@ -208,12 +208,12 @@ export function EventsPage() {
 
           <SelectControl
             label="App"
-            value={client}
+            value={app}
             onChange={(value) => update({ app: value })}
             className="max-w-[240px] min-w-[170px]"
           >
             <option value="">App: all</option>
-            {(clients.data ?? []).map((c) => (
+            {(apps.data ?? []).map((c) => (
               <option key={c.handle} value={c.handle}>
                 {c.name}
               </option>
@@ -311,16 +311,16 @@ export function EventsPage() {
                     ) : null}
                   </div>
                   <div className="min-w-0">
-                    {event.dispatchId ? (
+                    {event.mailoutId ? (
                       <>
                         <Link
-                          to={`/mailouts/${event.dispatchId}`}
+                          to={`/mailouts/${event.mailoutId}`}
                           className="text-link block truncate hover:underline"
                         >
-                          {event.dispatchLabel ?? event.dispatchId}
+                          {event.mailoutLabel ?? event.mailoutId}
                         </Link>
                         <div className="text-muted-foreground truncate text-xs">
-                          {event.clientName}
+                          {event.appName}
                         </div>
                       </>
                     ) : (

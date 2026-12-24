@@ -17,12 +17,12 @@ import { PageError, PageLoading } from "@/components/PageState";
 import { api, problemMessage } from "@/lib/api";
 import { formatAbsolute } from "@/lib/dates";
 import { who } from "@/lib/status";
-import type { AlwaysDeliverTag, Client, ClientAlwaysDeliver, MailReach } from "@/lib/types";
+import type { AlwaysDeliverTag, App, AppAlwaysDeliver, MailReach } from "@/lib/types";
 
 const MAX_TAG = 128;
 
 function path(handle: string): string {
-  return `/operator/clients/${encodeURIComponent(handle)}/always-deliver`;
+  return `/operator/apps/${encodeURIComponent(handle)}/always-deliver`;
 }
 
 /** Tags are matched without regard to case, as the API matches them. */
@@ -53,16 +53,16 @@ function origin(tag: AlwaysDeliverTag): string {
 }
 
 /**
- * The tags of a client's mail that reach their recipient past the allow-list. Configuration
+ * The tags of an app's mail that reach their recipient past the allow-list. Configuration
  * names the defaults; operators add tags here and take defaults
  * away, from the worker's next pass.
  */
-export function AlwaysDeliverPanel({ client }: { client: Client }) {
+export function AlwaysDeliverPanel({ app }: { app: App }) {
   const [editing, setEditing] = useState(false);
 
   const rules = useQuery({
-    queryKey: ["always-deliver", client.handle],
-    queryFn: () => api<ClientAlwaysDeliver>(path(client.handle)),
+    queryKey: ["always-deliver", app.handle],
+    queryFn: () => api<AppAlwaysDeliver>(path(app.handle)),
   });
 
   return (
@@ -115,7 +115,7 @@ export function AlwaysDeliverPanel({ client }: { client: Client }) {
       </div>
 
       {editing && rules.isSuccess && (
-        <EditTagsDialog client={client} rules={rules.data} onClose={() => setEditing(false)} />
+        <EditTagsDialog app={app} rules={rules.data} onClose={() => setEditing(false)} />
       )}
     </Card>
   );
@@ -130,12 +130,12 @@ export function AlwaysDeliverPanel({ client }: { client: Client }) {
  * starts from the tags as they stand.
  */
 function EditTagsDialog({
-  client,
+  app,
   rules,
   onClose,
 }: {
-  client: Client;
-  rules: ClientAlwaysDeliver;
+  app: App;
+  rules: AppAlwaysDeliver;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -164,13 +164,13 @@ function EditTagsDialog({
 
   const save = useMutation({
     mutationFn: () =>
-      api<ClientAlwaysDeliver>(path(client.handle), {
+      api<AppAlwaysDeliver>(path(app.handle), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tags }),
       }),
     onSuccess: (saved) => {
-      queryClient.setQueryData(["always-deliver", client.handle], saved);
+      queryClient.setQueryData(["always-deliver", app.handle], saved);
       void queryClient.invalidateQueries({ queryKey: ["couriers"] });
       onClose();
     },
@@ -217,7 +217,7 @@ function EditTagsDialog({
               <DialogDescription asChild>
                 <div className="space-y-2">
                   <p>
-                    From the worker&apos;s next pass, a mailout of one message from {client.name}{" "}
+                    From the worker&apos;s next pass, a mailout of one message from {app.name}{" "}
                     tagged{" "}
                     {widened.map((t, i) => (
                       <span key={t}>
@@ -263,7 +263,7 @@ function EditTagsDialog({
             <DialogHeader>
               <DialogTitle>Edit always-delivered tags</DialogTitle>
               <DialogDescription>
-                A mailout of one message from {client.name} with one of these tags reaches its
+                A mailout of one message from {app.name} with one of these tags reaches its
                 recipient whether or not the allow-list holds them. A change is in force from the
                 worker&apos;s next pass.
               </DialogDescription>

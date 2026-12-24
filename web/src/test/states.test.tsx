@@ -5,10 +5,10 @@ import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PageError, PageSkeleton, RouteError } from "@/components/PageState";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ClientPage } from "@/routes/ClientPage";
-import { DispatchPage } from "@/routes/DispatchPage";
+import { AppPage } from "@/routes/AppPage";
+import { MailoutPage } from "@/routes/MailoutPage";
 import { NotFoundPage } from "@/routes/NotFoundPage";
-import type { Client } from "@/lib/types";
+import type { App } from "@/lib/types";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -97,7 +97,7 @@ describe("RouteError", () => {
 });
 
 describe("NotFoundPage", () => {
-  it("leads back to the dispatches", () => {
+  it("leads back to the mailouts", () => {
     render(
       <MemoryRouter>
         <NotFoundPage />
@@ -112,13 +112,13 @@ describe("NotFoundPage", () => {
   });
 });
 
-describe("DispatchPage", () => {
+describe("MailoutPage", () => {
   const id = "11111111-1111-1111-1111-111111111111";
-  const path = `/api/operator/dispatches/${id}`;
+  const path = `/api/operator/mailouts/${id}`;
 
-  it("says a dispatch the server does not have is not found, and offers no retry", async () => {
+  it("says a mailout the server does not have is not found, and offers no retry", async () => {
     serve({ [path]: () => json({ title: "No such mailout" }, 404) });
-    show(`/dispatches/${id}`, "/dispatches/:dispatchId", <DispatchPage />);
+    show(`/mailouts/${id}`, "/mailouts/:mailoutId", <MailoutPage />);
 
     expect(await screen.findByRole("heading", { name: "Mailout not found" })).toBeInTheDocument();
     expect(screen.getByText(id)).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe("DispatchPage", () => {
   it("names what failed to load, and asks the server again when told to", async () => {
     const user = userEvent.setup();
     const asked = serve({ [path]: () => json({ title: "Service unavailable" }, 503) });
-    show(`/dispatches/${id}`, "/dispatches/:dispatchId", <DispatchPage />);
+    show(`/mailouts/${id}`, "/mailouts/:mailoutId", <MailoutPage />);
 
     expect(
       await screen.findByRole("heading", { name: "Couldn't load the mailout" }),
@@ -143,20 +143,20 @@ describe("DispatchPage", () => {
   });
 });
 
-describe("ClientPage", () => {
-  const client: Client = {
+describe("AppPage", () => {
+  const app: App = {
     handle: "mailer",
     name: "Mailer",
     isEnabled: true,
     domains: ["mg.example.org"],
     activeKeys: 1,
     lastUsedAt: null,
-    dispatches: 0,
+    mailouts: 0,
   };
 
-  it("says a handle no client has is not found", async () => {
-    serve({ "/api/operator/clients": () => json([client]) });
-    show("/apps/nobody", "/apps/:handle", <ClientPage />);
+  it("says a handle no app has is not found", async () => {
+    serve({ "/api/operator/apps": () => json([app]) });
+    show("/apps/nobody", "/apps/:handle", <AppPage />);
 
     expect(await screen.findByRole("heading", { name: "App not found" })).toBeInTheDocument();
     expect(screen.getByText("nobody")).toBeInTheDocument();

@@ -22,19 +22,19 @@ public sealed class CourierSettingsTests
     [InlineData("mailer", "")]
     [InlineData("", "password-reset")]
     [InlineData(" ", " ")]
-    public void An_always_deliver_rule_needs_both_a_client_and_a_tag(string client, string tag)
+    public void An_always_deliver_rule_needs_both_an_app_and_a_tag(string app, string tag)
     {
         var settings = new CourierSettings
         {
             AlwaysDeliver =
             [
-                new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" },
-                new AlwaysDeliverRule { Client = client, Tag = tag }
+                new AlwaysDeliverRule { App = "mailer", Tag = "password-reset" },
+                new AlwaysDeliverRule { App = app, Tag = tag }
             ]
         };
 
         Assert.Equal(
-            "Clip:Couriers:AlwaysDeliver:1 needs both a Client and a Tag.",
+            "Clip:Couriers:AlwaysDeliver:1 needs both an App and a Tag.",
             Assert.Single(settings.Problems()));
     }
 

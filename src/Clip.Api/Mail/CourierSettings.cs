@@ -24,8 +24,8 @@ public sealed class CourierSettings
     public List<string> AllowedRecipients { get; set; } = [];
 
     /// <summary>
-    /// Mail that reaches its recipient whether or not the recipient is allowed: one client's
-    /// dispatches carrying one tag, when the dispatch holds a single message. A test environment
+    /// Mail that reaches its recipient whether or not the recipient is allowed: one app's
+    /// mailouts carrying one tag, when the mailout holds a single message. A test environment
     /// uses it for mail a real person asks for, such as a password reset. It changes nothing
     /// while <see cref="AllowedRecipients"/> is empty, because then everyone is reached anyway.
     /// These are the defaults: operators add tags and take these away in the web app,
@@ -55,7 +55,7 @@ public sealed class CourierSettings
         var active = ConfiguredName();
 
         // A misspelled courier is an error and not a quiet fall back to the shredder: in
-        // production that fallback would accept every dispatch and deliver none of them.
+        // production that fallback would accept every mailout and deliver none of them.
         if (!Couriers.Names.Contains(active))
             problems.Add(
                 $"Clip:Couriers:Active is '{Active}', which is not a courier. "
@@ -68,25 +68,39 @@ public sealed class CourierSettings
                 "Clip:Couriers:Active is mailgun but Clip:Couriers:Mailgun:Domains is empty, "
                 + "so there is nothing to send from.");
 
-        // A rule with no tag, or no client, would be read as covering more mail than whoever
+        // A rule with no tag, or no app, would be read as covering more mail than whoever
         // wrote it meant, so it stops the API instead of being skipped.
         for (var i = 0; i < AlwaysDeliver.Count; i++)
-            if (string.IsNullOrWhiteSpace(AlwaysDeliver[i]?.Client)
+            if (string.IsNullOrWhiteSpace(AlwaysDeliver[i]?.App)
                 || string.IsNullOrWhiteSpace(AlwaysDeliver[i]?.Tag))
                 problems.Add(
-                    $"Clip:Couriers:AlwaysDeliver:{i} needs both a Client and a Tag.");
+                    $"Clip:Couriers:AlwaysDeliver:{i} needs both an App and a Tag.");
 
         return problems;
     }
 }
 
-/// <summary>One client's tag, whose mail reaches its recipient past the allow-list.</summary>
+/// <summary>One app's tag, whose mail reaches its recipient past the allow-list.</summary>
 public sealed class AlwaysDeliverRule
 {
-    /// <summary>The client's handle, for example <c>mailer</c>.</summary>
-    public string Client { get; set; } = string.Empty;
+    /// <summary>The app's handle, for example <c>mailer</c>.</summary>
+    public string App { get; set; } = string.Empty;
 
-    /// <summary>The tag the client puts on the dispatch, as the client sends it.</summary>
+    /// <summary>
+    /// <see cref="App"/> under its old name, so configuration written before the rename still
+    /// names its app. <see cref="App"/> wins when a rule gives both.
+    /// </summary>
+    public string? Client
+    {
+        get => null;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(App))
+                App = value ?? string.Empty;
+        }
+    }
+
+    /// <summary>The tag the app puts on the mailout, as the app sends it.</summary>
     public string Tag { get; set; } = string.Empty;
 }
 

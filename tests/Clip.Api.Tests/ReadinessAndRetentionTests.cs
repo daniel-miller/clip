@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Clip.Api.Apps;
 using Clip.Api.Attachments;
-using Clip.Api.Clients;
 using Clip.Api.Delivering;
 using Clip.Api.Diagnostic;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -19,15 +19,15 @@ namespace Clip.Api.Tests;
 /// tests are no-ops on a machine without Postgres.
 /// </summary>
 public sealed class ReadinessAndRetentionTests
-    : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>, IDisposable
+    : IClassFixture<ClipApiFactory>, IClassFixture<MailoutDatabase>, IDisposable
 {
     private readonly ClipApiFactory _factory;
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TemporaryFolder _disk = new();
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
 
-    public ReadinessAndRetentionTests(ClipApiFactory factory, DispatchDatabase database)
+    public ReadinessAndRetentionTests(ClipApiFactory factory, MailoutDatabase database)
     {
         _factory = factory;
         _database = database;
@@ -87,7 +87,7 @@ public sealed class ReadinessAndRetentionTests
         // Scheduled an hour out: waiting, and not overdue, however long it has existed.
         var request = Request("due-later");
         request.SendAt = _clock.Now.AddHours(1).ToString("O");
-        await client.PostAsJsonAsync("dispatches", request);
+        await client.PostAsJsonAsync("mailouts", request);
 
         _clock.Advance(TimeSpan.FromMinutes(74));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("diagnostic/ready")).StatusCode);
@@ -145,7 +145,7 @@ public sealed class ReadinessAndRetentionTests
     // ── Retention ────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Thirty_days_after_it_finishes_a_dispatch_loses_its_bodies_and_files_and_keeps_its_record()
+    public async Task Thirty_days_after_it_finishes_a_mailout_loses_its_bodies_and_files_and_keeps_its_record()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings { Enabled = false, RetainDays = 30 }, new HealthSettings());
@@ -154,52 +154,52 @@ public sealed class ReadinessAndRetentionTests
         var request = Request("kept-thirty-days");
         request.Sealed = false;
         request.Recipients![1].Html = "<p>Ben's own.</p>";
-        var dispatch = await (await client.PostAsJsonAsync("dispatches", request))
-            .Content.ReadFromJsonAsync<DispatchResponse>();
-        var url = $"dispatches/{dispatch!.DispatchId}";
+        var mailout = await (await client.PostAsJsonAsync("mailouts", request))
+            .Content.ReadFromJsonAsync<MailoutResponse>();
+        var url = $"mailouts/{mailout!.MailoutId}";
 
         var form = new MultipartFormDataContent { { new ByteArrayContent([1, 2, 3]), "file", "agenda.pdf" } };
         await client.PostAsync($"{url}/attachments", form);
         await client.PostAsJsonAsync($"{url}/seal", new SealRequest { ExpectedCount = 2 });
         await pump.RunOnceAsync();
 
-        var folder = Path.Combine(_disk.Path, dispatch.DispatchId.ToString("N"));
+        var folder = Path.Combine(_disk.Path, mailout.MailoutId.ToString("N"));
         Assert.Single(Directory.GetFiles(folder));
 
         // On the thirtieth day everything is still there.
         _clock.Advance(TimeSpan.FromDays(30) - TimeSpan.FromMinutes(5));
         Assert.Equal(0, await pump.SweepAsync());
         Assert.Equal("<p>Hello.</p>", Scalar<string>(
-            "select dispatch_html from public.dispatch where dispatch_id = $1", dispatch.DispatchId));
+            "select mailout_html from public.mailout where mailout_id = $1", mailout.MailoutId));
 
         _clock.Advance(TimeSpan.FromMinutes(10));
         Assert.Equal(1, await pump.SweepAsync());
 
         // The mail itself is gone...
         Assert.Equal(DBNull.Value, Scalar<object>(
-            "select dispatch_html from public.dispatch where dispatch_id = $1", dispatch.DispatchId));
+            "select mailout_html from public.mailout where mailout_id = $1", mailout.MailoutId));
         Assert.Equal(0L, Scalar<long>(
-            "select count(*) from public.delivery where dispatch_id = $1 and delivery_html is not null",
-            dispatch.DispatchId));
+            "select count(*) from public.delivery where mailout_id = $1 and delivery_html is not null",
+            mailout.MailoutId));
         Assert.Empty((await client.GetFromJsonAsync<List<AttachmentResponse>>($"{url}/attachments"))!);
         Assert.False(Directory.Exists(folder));
 
         // ...and what happened to each recipient is not.
-        var after = await client.GetFromJsonAsync<DispatchResponse>(url);
-        Assert.Equal(DispatchState.Completed, after!.State);
+        var after = await client.GetFromJsonAsync<MailoutResponse>(url);
+        Assert.Equal(MailoutState.Completed, after!.State);
         Assert.Equal(new Dictionary<string, int> { ["queued"] = 2 }, after.Deliveries);
 
         var deliveries = await client.GetFromJsonAsync<DeliveryListResponse>($"{url}/deliveries");
         Assert.All(deliveries!.Items, x => Assert.NotNull(x.CourierMessageId));
         Assert.Equal("November news", Scalar<string>(
-            "select dispatch_subject from public.dispatch where dispatch_id = $1", dispatch.DispatchId));
+            "select mailout_subject from public.mailout where mailout_id = $1", mailout.MailoutId));
 
         // Once swept, it is not swept again.
         Assert.Equal(0, await pump.SweepAsync());
     }
 
     [Fact]
-    public async Task A_dispatch_still_in_progress_is_never_swept_and_zero_days_keeps_everything()
+    public async Task A_mailout_still_in_progress_is_never_swept_and_zero_days_keeps_everything()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings { Enabled = false, RetainDays = 30 }, new HealthSettings());
@@ -207,38 +207,38 @@ public sealed class ReadinessAndRetentionTests
         // Scheduled a year out: never sent, so never finished.
         var request = Request("still-waiting");
         request.SendAt = _clock.Now.AddDays(365).ToString("O");
-        var waiting = await (await client.PostAsJsonAsync("dispatches", request))
-            .Content.ReadFromJsonAsync<DispatchResponse>();
+        var waiting = await (await client.PostAsJsonAsync("mailouts", request))
+            .Content.ReadFromJsonAsync<MailoutResponse>();
 
         _clock.Advance(TimeSpan.FromDays(90));
         await app.Services.GetRequiredService<DeliveryPump>().SweepAsync();
 
         Assert.Equal("<p>Hello.</p>", Scalar<string>(
-            "select dispatch_html from public.dispatch where dispatch_id = $1", waiting!.DispatchId));
+            "select mailout_html from public.mailout where mailout_id = $1", waiting!.MailoutId));
 
         // And with retention switched off, a finished one is kept too.
-        var (keeper, keeperClient) = Host(new WorkerSettings { Enabled = false, RetainDays = 0 }, new HealthSettings());
-        var finished = await (await keeperClient.PostAsJsonAsync("dispatches", Request("kept-for-ever")))
-            .Content.ReadFromJsonAsync<DispatchResponse>();
+        var (keeper, keeperApp) = Host(new WorkerSettings { Enabled = false, RetainDays = 0 }, new HealthSettings());
+        var finished = await (await keeperApp.PostAsJsonAsync("mailouts", Request("kept-for-ever")))
+            .Content.ReadFromJsonAsync<MailoutResponse>();
         var pump = keeper.Services.GetRequiredService<DeliveryPump>();
         await pump.RunOnceAsync();
 
         _clock.Advance(TimeSpan.FromDays(400));
         Assert.Equal(0, await pump.SweepAsync());
         Assert.Equal("<p>Hello.</p>", Scalar<string>(
-            "select dispatch_html from public.dispatch where dispatch_id = $1", finished!.DispatchId));
+            "select mailout_html from public.mailout where mailout_id = $1", finished!.MailoutId));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private (WebApplicationFactory<Program> App, HttpClient Client) Host(WorkerSettings worker, HealthSettings health)
     {
-        var signedIn = TestClients.Mailer();
-        signedIn.ClientId = _database.MailerId;
+        var signedIn = TestApps.Mailer();
+        signedIn.AppId = _database.MailerId;
 
         var app = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(signedIn));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(signedIn));
             services.AddSingleton(_database.DataSource!);
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton<ICourierSource>(_courier);
@@ -248,16 +248,16 @@ public sealed class ReadinessAndRetentionTests
         }));
 
         var client = app.CreateClient();
-        client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
         return (app, client);
     }
 
-    private static DispatchRequest Request(string name) => DispatchValidatorTests.Valid(name);
+    private static MailoutRequest Request(string name) => MailoutValidatorTests.Valid(name);
 
-    private T Scalar<T>(string sql, Guid dispatchId)
+    private T Scalar<T>(string sql, Guid mailoutId)
     {
         using var command = _database.DataSource!.CreateCommand(sql);
-        command.Parameters.AddWithValue(dispatchId);
+        command.Parameters.AddWithValue(mailoutId);
         return (T)command.ExecuteScalar()!;
     }
 }

@@ -1,10 +1,10 @@
+using Clip.Api.Apps;
 using Clip.Api.Attachments;
-using Clip.Api.Clients;
 using Clip.Api.Delivering;
 using Clip.Api.Diagnostic;
-using Clip.Api.Dispatches;
 using Clip.Api.Internals;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 using Clip.Api.Operators;
 
 using Microsoft.AspNetCore.Authentication;
@@ -57,7 +57,7 @@ builder.Services.AddSingleton(settings);
 // One pooled data source for the process. Nothing connects until the first query, so the
 // API starts (and health answers) while Postgres is down.
 builder.Services.AddSingleton(NpgsqlDataSource.Create(settings.Database.ConnectionString));
-builder.Services.AddSingleton<IClientKeyStore, ClientKeyStore>();
+builder.Services.AddSingleton<IAppKeyStore, AppKeyStore>();
 
 // Couriers. The timeout bounds one send; a message Mailgun has not answered for by then is
 // reported as worth trying again, not left holding a worker.
@@ -76,12 +76,12 @@ builder.Services.AddHttpClient(Couriers.HttpClientName, client => client.Timeout
 builder.Services.AddSingleton<Couriers>();
 builder.Services.AddSingleton<ICourierSource>(services => services.GetRequiredService<Couriers>());
 
-builder.Services.AddSingleton<IDispatchStore, DispatchStore>();
+builder.Services.AddSingleton<IMailoutStore, MailoutStore>();
 
 // What Mailgun reports about a message after accepting it.
 builder.Services.AddSingleton<ICourierEventStore, CourierEventStore>();
 
-// Files a dispatch sends with every message. They are kept on disk, outside the database.
+// Files a mailout sends with every message. They are kept on disk, outside the database.
 builder.Services.AddSingleton(settings.Attachments);
 builder.Services.AddSingleton<AttachmentFiles>();
 
@@ -98,16 +98,16 @@ builder.Services.AddSingleton(settings.Health);
 if (settings.Worker.Enabled)
     builder.Services.AddHostedService<DeliveryWorker>();
 
-// Machine callers authenticate with a client key. The fallback policy makes every endpoint
+// Machine callers authenticate with an app key. The fallback policy makes every endpoint
 // require an authenticated caller unless it says [AllowAnonymous], so a new endpoint is
 // protected until someone decides otherwise.
 //
 // People are a second scheme, and an endpoint names the one it accepts: an operator's session
 // submits no mail, and a machine's key opens no operator page.
 builder.Services
-    .AddAuthentication(ClientKeyAuthenticationHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, ClientKeyAuthenticationHandler>(
-        ClientKeyAuthenticationHandler.SchemeName, null)
+    .AddAuthentication(AppKeyAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, AppKeyAuthenticationHandler>(
+        AppKeyAuthenticationHandler.SchemeName, null)
     .AddScheme<AuthenticationSchemeOptions, OperatorAuthenticationHandler>(
         OperatorAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization(options =>
@@ -128,15 +128,15 @@ builder.Services.AddHttpClient(TicketRedeemer.HttpClientName, client => client.T
 builder.Services.AddSingleton<ITicketRedeemer, TicketRedeemer>();
 builder.Services.AddSingleton<IOperatorReader, OperatorReader>();
 builder.Services.AddSingleton<IOperatorActions, OperatorActions>();
-builder.Services.AddSingleton<IClientKeyAdmin, ClientKeyAdmin>();
-builder.Services.AddSingleton<IClientEditor, ClientEditor>();
+builder.Services.AddSingleton<IAppKeyAdmin, AppKeyAdmin>();
+builder.Services.AddSingleton<IAppEditor, AppEditor>();
 builder.Services.AddSingleton<ShreddedMail>();
 
 // Every error leaves as RFC 9457 problem details: unhandled exceptions through
 // UseExceptionHandler, and bare status codes (a 404 for an unknown route) through
 // UseStatusCodePages.
 builder.Services.AddProblemDetails();
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<OldNamesFilter>());
 
 var app = builder.Build();
 

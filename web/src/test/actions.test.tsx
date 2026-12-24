@@ -1,15 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DispatchActions } from "@/components/DispatchActions";
+import { MailoutActions } from "@/components/MailoutActions";
 import { canSend } from "@/lib/status";
-import type { Dispatch } from "@/lib/types";
+import type { Mailout } from "@/lib/types";
 
-function dispatch(over: Partial<Dispatch> = {}): Dispatch {
+function mailout(over: Partial<Mailout> = {}): Mailout {
   return {
-    dispatchId: "11111111-1111-1111-1111-111111111111",
-    clientHandle: "mailer",
-    clientName: "Mailer",
+    mailoutId: "11111111-1111-1111-1111-111111111111",
+    appHandle: "mailer",
+    appName: "Mailer",
     label: "Newsletter",
     subject: "Hello",
     state: "ready",
@@ -33,11 +33,11 @@ function dispatch(over: Partial<Dispatch> = {}): Dispatch {
   };
 }
 
-function show(d: Dispatch, onNotice = vi.fn()) {
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+function show(d: Mailout, onNotice = vi.fn()) {
+  const app = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <DispatchActions dispatch={d} onNotice={onNotice} />
+    <QueryClientProvider client={app}>
+      <MailoutActions mailout={d} onNotice={onNotice} />
     </QueryClientProvider>,
   );
   return onNotice;
@@ -57,7 +57,7 @@ function answer(status: number, body: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("canSend", () => {
-  it("is false for a dispatch that was never sealed, was cancelled, or has lost its bodies", () => {
+  it("is false for a mailout that was never sealed, was cancelled, or has lost its bodies", () => {
     expect(canSend({ state: "completed", sweptAt: null })).toBe(true);
     expect(canSend({ state: "held", sweptAt: null })).toBe(true);
     expect(canSend({ state: "open", sweptAt: null })).toBe(false);
@@ -66,30 +66,30 @@ describe("canSend", () => {
   });
 });
 
-describe("DispatchActions", () => {
-  it("offers what the dispatch's state allows", () => {
-    show(dispatch({ state: "ready" }));
+describe("MailoutActions", () => {
+  it("offers what the mailout's state allows", () => {
+    show(mailout({ state: "ready" }));
     expect(screen.getByRole("button", { name: "Hold" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel mailout" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send failures again" })).not.toBeInTheDocument();
   });
 
-  it("offers nothing for a cancelled dispatch, even one with failures", () => {
-    show(dispatch({ state: "cancelled", deliveries: { failed: 2, cancelled: 1 } }));
+  it("offers nothing for a cancelled mailout, even one with failures", () => {
+    show(mailout({ state: "cancelled", deliveries: { failed: 2, cancelled: 1 } }));
     expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 
-  it("offers to send failures again once a dispatch has some", () => {
-    show(dispatch({ state: "completed", deliveries: { queued: 2, rejected: 1 } }));
+  it("offers to send failures again once a mailout has some", () => {
+    show(mailout({ state: "completed", deliveries: { queued: 2, rejected: 1 } }));
     expect(screen.getByRole("button", { name: "Send failures again" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel mailout" })).not.toBeInTheDocument();
   });
 
   it("asks before cancelling, and says how many recipients are stopped", async () => {
-    const cancelled = dispatch({ state: "cancelled", deliveries: { cancelled: 3 } });
+    const cancelled = mailout({ state: "cancelled", deliveries: { cancelled: 3 } });
     const fetchMock = answer(200, cancelled);
-    const onNotice = show(dispatch());
+    const onNotice = show(mailout());
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel mailout" }));
 
@@ -103,7 +103,7 @@ describe("DispatchActions", () => {
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ text: "Mailout cancelled" }));
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("/api/operator/dispatches/11111111-1111-1111-1111-111111111111/cancel");
+    expect(url).toBe("/api/operator/mailouts/11111111-1111-1111-1111-111111111111/cancel");
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("X-Clip-Request")).toBe("1");
   });
@@ -113,7 +113,7 @@ describe("DispatchActions", () => {
       title: "The mailout cannot be changed.",
       detail: "The mailout is completed, and a completed mailout cannot be released.",
     });
-    const onNotice = show(dispatch({ state: "held" }));
+    const onNotice = show(mailout({ state: "held" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Release" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Release" }).at(-1)!);
@@ -126,20 +126,20 @@ describe("DispatchActions", () => {
   });
 
   it("holds without asking", async () => {
-    const fetchMock = answer(200, dispatch({ state: "held" }));
-    const onNotice = show(dispatch());
+    const fetchMock = answer(200, mailout({ state: "held" }));
+    const onNotice = show(mailout());
 
     fireEvent.click(screen.getByRole("button", { name: "Hold" }));
 
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith({ text: "Mailout held" }));
     expect(fetchMock.mock.calls[0][0]).toBe(
-      "/api/operator/dispatches/11111111-1111-1111-1111-111111111111/hold",
+      "/api/operator/mailouts/11111111-1111-1111-1111-111111111111/hold",
     );
   });
 
   it("says so when a retry finds nothing that qualifies", async () => {
-    const d = dispatch({ state: "completed", deliveries: { failed: 1 } });
-    answer(200, { retried: 0, dispatch: d });
+    const d = mailout({ state: "completed", deliveries: { failed: 1 } });
+    answer(200, { retried: 0, mailout: d });
     const onNotice = show(d);
 
     fireEvent.click(screen.getByRole("button", { name: "Send failures again" }));

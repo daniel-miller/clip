@@ -1,0 +1,249 @@
+import { useCallback, useEffect } from "react";
+import { Link, useSearchParams } from "react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageError, PageLoading } from "@/components/PageState";
+import {
+  FilterChips,
+  GridBody,
+  GridHeader,
+  GridRow,
+  GridScroller,
+  Pager,
+  SearchCard,
+  SearchContainer,
+  SearchEmpty,
+  SearchInput,
+  SearchToolbar,
+  SelectControl,
+  type FilterChip,
+  type GridColumn,
+} from "@/components/SearchPage";
+import { StateBadge, StatusCounts } from "@/components/StatusBadge";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { api, withQuery } from "@/lib/api";
+import { PAGE_SIZE } from "@/lib/controls";
+import { formatAbsolute } from "@/lib/dates";
+import { count, stateText } from "@/lib/status";
+import { mailoutStates, type App, type MailoutPage, type MailoutState } from "@/lib/types";
+
+const COLUMNS: GridColumn[] = [
+  { key: "mailout", label: "Mailout" },
+  { key: "app", label: "App", width: "180px" },
+  { key: "state", label: "State", width: "130px" },
+  { key: "sendAt", label: "Send time", width: "170px" },
+  { key: "recipients", label: "Recipients", align: "end", width: "130px" },
+  { key: "deliveries", label: "Deliveries", width: "260px" },
+];
+
+export function MailoutsPage() {
+  const [params, setParams] = useSearchParams();
+  const state = params.get("state") ?? "";
+  const app = params.get("app") ?? params.get("client") ?? "";
+  const search = params.get("search") ?? "";
+  const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
+
+  // The filters live in the address, so a filtered list can be bookmarked and sent to someone.
+  // Any change to what is asked for goes back to the first page: page 7 of the old result has
+  // nothing to do with page 7 of the new one.
+  const update = useCallback(
+    (changes: Record<string, string>) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          for (const [name, value] of Object.entries(changes)) {
+            if (value) next.set(name, value);
+            else next.delete(name);
+          }
+          if (!("page" in changes)) next.delete("page");
+          // What this filter was called in addresses saved before 2026-12-23.
+          if ("app" in changes) next.delete("client");
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+
+  const settled = useDebouncedValue(search.trim(), 300);
+  const filtering = Boolean(state || app || settled);
+
+  const apps = useQuery({
+    queryKey: ["apps"],
+    queryFn: () => api<App[]>("/operator/apps"),
+  });
+
+  const mailouts = useQuery({
+    queryKey: ["mailouts", state, app, settled, page],
+    queryFn: () =>
+      api<MailoutPage>(
+        withQuery("/operator/mailouts", {
+          state,
+          app,
+          search: settled,
+          page,
+          pageSize: PAGE_SIZE,
+        }),
+      ),
+    // The rows being replaced stay up while the next page loads, so the grid does not collapse
+    // to a skeleton between pages.
+    placeholderData: keepPreviousData,
+  });
+
+  // The "of N" in "12 of 1,234 match these filters". The filtered read counts only what matches,
+  // so the total behind it takes its own request; one row is asked for, the count is the point.
+  const baseline = useQuery({
+    queryKey: ["mailouts", "baseline-total"],
+    queryFn: () => api<MailoutPage>("/operator/mailouts?pageSize=1"),
+    enabled: filtering,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const total = mailouts.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const end = Math.min(page * PAGE_SIZE, total);
+
+  const toPage = useCallback(
+    (next: number) => update({ page: next === 1 ? "" : String(next) }),
+    [update],
+  );
+
+  // A link to page 9 of a list that has since shrunk to 3 lands on the last page, not on nothing.
+  useEffect(() => {
+    if (mailouts.data && !mailouts.isPlaceholderData && page > totalPages) toPage(totalPages);
+  }, [mailouts.data, mailouts.isPlaceholderData, page, totalPages, toPage]);
+
+  const appName = apps.data?.find((c) => c.handle === app)?.name ?? app;
+
+  const chips = [
+    state && {
+      key: "state",
+      label: stateText[state as MailoutState]?.label ?? state,
+      clear: () => update({ state: "" }),
+    },
+    app && { key: "app", label: appName, clear: () => update({ app: "" }) },
+  ].filter(Boolean) as FilterChip[];
+
+  const clearAll = () => update({ state: "", app: "", search: "" });
+
+  return (
+    <SearchContainer>
+      <PageHeader
+        title="Mailouts"
+        // The height is reserved because the line changes the moment a filter is set, and a header
+        // that jumps as you filter is a header you stop trusting to stay still.
+        subtitle={
+          <span className="block min-h-[18px]">
+            {mailouts.data &&
+              (filtering
+                ? baseline.data
+                  ? `${total.toLocaleString()} of ${baseline.data.total.toLocaleString()} match these filters`
+                  : `${total.toLocaleString()} match these filters`
+                : `${total.toLocaleString()} ${total === 1 ? "mailout" : "mailouts"}, newest first`)}
+          </span>
+        }
+        restricted={[
+          "An operator sees every app's mailouts.",
+          "Clip delivers what apps hand over. An app's own records, such as a mailout waiting for approval, stay with that app.",
+        ]}
+      />
+
+      <SearchCard>
+        <SearchToolbar>
+          <SearchInput
+            value={search}
+            onChange={(value) => update({ search: value })}
+            placeholder="Search by label, subject or mailout id"
+          />
+
+          <SelectControl
+            label="State"
+            value={state}
+            onChange={(value) => update({ state: value })}
+            className="min-w-[170px]"
+          >
+            <option value="">State: any</option>
+            {mailoutStates.map((value) => (
+              <option key={value} value={value}>
+                {stateText[value].label}
+              </option>
+            ))}
+          </SelectControl>
+
+          <SelectControl
+            label="App"
+            value={app}
+            onChange={(value) => update({ app: value })}
+            className="max-w-[240px] min-w-[170px]"
+          >
+            <option value="">App: all</option>
+            {(apps.data ?? []).map((c) => (
+              <option key={c.handle} value={c.handle}>
+                {c.name}
+              </option>
+            ))}
+          </SelectControl>
+        </SearchToolbar>
+
+        <FilterChips chips={chips} onClearAll={clearAll} />
+
+        {mailouts.isPending ? (
+          <div className="p-4">
+            <PageLoading />
+          </div>
+        ) : mailouts.isError ? (
+          <div className="p-4">
+            <PageError error={mailouts.error} onRetry={() => void mailouts.refetch()} />
+          </div>
+        ) : total === 0 ? (
+          <SearchEmpty
+            message={
+              filtering ? "No mailout matches these filters" : "No mailout has been submitted yet"
+            }
+            onClearAll={filtering ? clearAll : undefined}
+          />
+        ) : (
+          <GridScroller minWidth={1040}>
+            <GridHeader columns={COLUMNS} />
+            <GridBody>
+              {mailouts.data.items.map((mailout) => (
+                <GridRow key={mailout.mailoutId}>
+                  <div className="min-w-0">
+                    <Link
+                      to={`/mailouts/${mailout.mailoutId}`}
+                      className="text-link block truncate font-medium hover:underline"
+                    >
+                      {mailout.label ?? mailout.subject ?? mailout.mailoutId}
+                    </Link>
+                    <div className="text-muted-foreground truncate font-mono text-xs">
+                      {mailout.mailoutId}
+                    </div>
+                  </div>
+                  <div className="truncate">{mailout.appName}</div>
+                  <StateBadge state={mailout.state} />
+                  <span className="font-mono text-xs whitespace-nowrap">
+                    {formatAbsolute(mailout.sendAt ?? mailout.createdAt)}
+                  </span>
+                  <div className="text-right font-mono">{count(mailout.deliveryCount)}</div>
+                  <StatusCounts counts={mailout.deliveries} />
+                </GridRow>
+              ))}
+            </GridBody>
+          </GridScroller>
+        )}
+
+        {total > 0 && (
+          <Pager
+            page={page}
+            totalPages={totalPages}
+            start={start}
+            end={end}
+            isFetching={mailouts.isFetching}
+            onPage={toPage}
+          />
+        )}
+      </SearchCard>
+    </SearchContainer>
+  );
+}

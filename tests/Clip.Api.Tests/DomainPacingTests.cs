@@ -1,7 +1,7 @@
 using Clip.Api.Attachments;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 using Clip.Api.Operators;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -140,14 +140,14 @@ public sealed class AllowListCourierTests
     }
 
     private static readonly AlwaysDeliverList Resets =
-        new([new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" }]);
+        new([new AlwaysDeliverRule { App = "mailer", Tag = "password-reset" }]);
 
     private static CourierMessage Reset(
-        string to, string? client = "mailer", string? tag = "password-reset", int size = 1) =>
-        To(to) with { Client = client, Tag = tag, DispatchSize = size };
+        string to, string? app = "mailer", string? tag = "password-reset", int size = 1) =>
+        To(to) with { App = app, Tag = tag, MailoutSize = size };
 
     [Fact]
-    public async Task A_lone_message_whose_client_and_tag_are_always_delivered_reaches_anyone()
+    public async Task A_lone_message_whose_app_and_tag_are_always_delivered_reaches_anyone()
     {
         var real = new FakeCourier();
         var shredder = new FakeCourier { Sends = false };
@@ -173,24 +173,24 @@ public sealed class AllowListCourierTests
     [Theory]
     // A mailout that carries the tag.
     [InlineData("mailer", "password-reset", 40, DeliveryReason.NotAlone, "40")]
-    // Another client's tag of the same name.
+    // Another app's tag of the same name.
     [InlineData("learning", "password-reset", 1, DeliveryReason.NotAllowed, "password-reset")]
-    // Another of the client's tags.
+    // Another of the app's tags.
     [InlineData("mailer", "newsletter", 1, DeliveryReason.NotAllowed, "newsletter")]
     // No tag at all.
     [InlineData("mailer", null, 1, DeliveryReason.NotAllowed, null)]
     [InlineData("mailer", " ", 1, DeliveryReason.NotAllowed, null)]
-    // A courier test, which has no dispatch.
+    // A courier test, which has no mailout.
     [InlineData(null, "password-reset", 0, DeliveryReason.NotAllowed, "password-reset")]
     public async Task Mail_no_rule_covers_is_still_shredded_and_says_why(
-        string? client, string? tag, int size, string code, string? detail)
+        string? app, string? tag, int size, string code, string? detail)
     {
         var real = new FakeCourier();
         var shredder = new FakeCourier { Sends = false };
         var courier = new AllowListCourier(
             real, shredder, new RecipientAllowList(["tester@example.org"]), Resets);
 
-        var result = await courier.SendAsync(Reset("customer@real-customer.example", client, tag, size));
+        var result = await courier.SendAsync(Reset("customer@real-customer.example", app, tag, size));
 
         Assert.Equal("fake", result.CarriedBy);
         Assert.False(result.Sent);
@@ -215,18 +215,18 @@ public sealed class AllowListCourierTests
     }
 
     [Fact]
-    public void A_rule_matches_its_client_and_tag_whatever_their_case_and_spacing()
+    public void A_rule_matches_its_app_and_tag_whatever_their_case_and_spacing()
     {
         var rules = new AlwaysDeliverList(
         [
-            new AlwaysDeliverRule { Client = " Mailer ", Tag = " Password-Reset " },
-            new AlwaysDeliverRule { Client = "learning", Tag = " " },
+            new AlwaysDeliverRule { App = " Mailer ", Tag = " Password-Reset " },
+            new AlwaysDeliverRule { App = "learning", Tag = " " },
             null
         ]);
 
         Assert.True(rules.Covers(Reset("customer@real-customer.example", "mailer", "password-reset ")));
         Assert.False(rules.Covers(Reset("customer@real-customer.example", "learning", " ")));
-        Assert.True(new AlwaysDeliverList([new AlwaysDeliverRule { Client = "mailer" }, null]).IsEmpty);
+        Assert.True(new AlwaysDeliverList([new AlwaysDeliverRule { App = "mailer" }, null]).IsEmpty);
     }
 
     [Fact]
@@ -257,10 +257,10 @@ public sealed class AllowListCourierTests
 
     private static Couriers Of(CourierSettings settings) => new(
         settings, new ActiveCourier(settings, new MemorySettingOverrides()),
-        new AlwaysDeliverRules(settings, new MemoryAlwaysDeliverChanges()), new OneClient(),
+        new AlwaysDeliverRules(settings, new MemoryAlwaysDeliverChanges()), new OneApp(),
         NullLoggerFactory.Instance);
 
-    private sealed class OneClient : IHttpClientFactory
+    private sealed class OneApp : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new();
     }
@@ -271,15 +271,15 @@ public sealed class AllowListCourierTests
 /// and what happens when the courier says a domain is going too fast. Each test is a no-op on
 /// a machine without Postgres.
 /// </summary>
-public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
+public sealed class DomainPacingTests : IClassFixture<MailoutDatabase>
 {
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
     private readonly WorkerSettings _settings = new() { BatchSize = 40, Concurrency = 3 };
     private readonly DomainGate _gate;
 
-    public DomainPacingTests(DispatchDatabase database)
+    public DomainPacingTests(MailoutDatabase database)
     {
         _database = database;
         _gate = new DomainGate(_settings, _clock);
@@ -345,9 +345,9 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         // Nothing was failed, though one attempt is all a delivery is normally allowed here:
         // the courier never judged these messages.
         Assert.Equal(10L, Scalar<long>(
-            "select count(*) from public.delivery where dispatch_id = $1 and delivery_status = 'pending'", throttled));
+            "select count(*) from public.delivery where mailout_id = $1 and delivery_status = 'pending'", throttled));
         Assert.Equal("completed", Scalar<string>(
-            "select dispatch_state from public.dispatch where dispatch_id = $1", other));
+            "select mailout_state from public.mailout where mailout_id = $1", other));
         Assert.NotNull(_gate.PausedUntil("mg.globex.example"));
         Assert.Null(_gate.PausedUntil("globexmail.example"));
 
@@ -362,7 +362,7 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         Assert.Equal(10, await Pump().RunOnceAsync());
 
         Assert.Equal(10L, Scalar<long>(
-            "select count(*) from public.delivery where dispatch_id = $1 and delivery_status = 'queued'", throttled));
+            "select count(*) from public.delivery where mailout_id = $1 and delivery_status = 'queued'", throttled));
         Assert.Null(_gate.PausedUntil("mg.globex.example"));
     }
 
@@ -385,7 +385,7 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
     public async Task Off_the_allow_list_a_delivery_is_shredded_and_on_it_a_delivery_is_sent()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("allow-listed", "mg.globex.example", 3);
+        var mailoutId = await Submit("allow-listed", "mg.globex.example", 3);
 
         var guarded = new AllowListCourier(
             _courier,
@@ -401,8 +401,8 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
                 select string_agg(
                     split_part(delivery_address, '@', 1) || ':' || delivery_status || ':' || delivery_courier,
                     ',' order by delivery_number)
-                from public.delivery where dispatch_id = $1
-                """, dispatchId));
+                from public.delivery where mailout_id = $1
+                """, mailoutId));
 
         Assert.Equal("person2@example.org", Assert.Single(_courier.Sent).To);
     }
@@ -420,7 +420,7 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
             _courier,
             new ShredderCourier(new ShredderOptions(), NullLogger<ShredderCourier>.Instance),
             new RecipientAllowList(["tester@example.org"]),
-            new AlwaysDeliverList([new AlwaysDeliverRule { Client = "mailer", Tag = "password-reset" }]));
+            new AlwaysDeliverList([new AlwaysDeliverRule { App = "mailer", Tag = "password-reset" }]));
 
         Assert.Equal(4, await Pump(new Fixed(guarded)).RunOnceAsync());
 
@@ -429,7 +429,7 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         Assert.Equal("shredded:shredder:false", Outcomes(other));
         Assert.Equal("person1@example.org", Assert.Single(_courier.Sent).To);
 
-        // Whoever reads the dispatch sees why a stranger's mail was not shredded, and why a
+        // Whoever reads the mailout sees why a stranger's mail was not shredded, and why a
         // mailout with the same tag was.
         Assert.Equal("always-delivered/password-reset", await Reasons(reset));
         Assert.Equal("not-alone/2,not-alone/2", await Reasons(mailout));
@@ -440,12 +440,12 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
     public async Task A_delivery_sent_without_its_copies_names_them()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("without-copies", "mg.globex.example", 1);
+        var mailoutId = await Submit("without-copies", "mg.globex.example", 1);
         Execute(
             $"""
             update public.delivery
             set delivery_cc = array['boss@real-customer.example', 'tester@example.org']
-            where dispatch_id = '{dispatchId}'
+            where mailout_id = '{mailoutId}'
             """);
 
         var guarded = new AllowListCourier(
@@ -454,7 +454,7 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
 
         Assert.Equal(1, await Pump(new Fixed(guarded)).RunOnceAsync());
 
-        var delivery = Assert.Single(await Deliveries(dispatchId));
+        var delivery = Assert.Single(await Deliveries(mailoutId));
         Assert.Equal(DeliveryReason.AllowedRecipient, delivery.Reason);
         Assert.Equal("person1@example.org", delivery.ReasonDetail);
         Assert.Equal(["boss@real-customer.example"], delivery.RemovedCopies);
@@ -464,23 +464,23 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
     public async Task With_the_shredder_in_force_every_delivery_says_so()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("all-shredded", "mg.globex.example", 2, "password-reset");
+        var mailoutId = await Submit("all-shredded", "mg.globex.example", 2, "password-reset");
 
         var shredder = new ShredderCourier(new ShredderOptions(), NullLogger<ShredderCourier>.Instance);
         Assert.Equal(2, await Pump(new Fixed(shredder)).RunOnceAsync());
 
-        Assert.Equal("shredder/,shredder/", await Reasons(dispatchId));
+        Assert.Equal("shredder/,shredder/", await Reasons(mailoutId));
     }
 
     [Fact]
     public async Task Where_everything_is_sent_there_is_no_reason_to_give()
     {
         if (NoDatabase) return;
-        var dispatchId = await Submit("open", "mg.globex.example", 1);
+        var mailoutId = await Submit("open", "mg.globex.example", 1);
 
         Assert.Equal(1, await Pump().RunOnceAsync());
 
-        var delivery = Assert.Single(await Deliveries(dispatchId));
+        var delivery = Assert.Single(await Deliveries(mailoutId));
         Assert.Equal("queued", delivery.Status);
         Assert.Null(delivery.Reason);
         Assert.Empty(delivery.RemovedCopies);
@@ -488,22 +488,22 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    /// <summary>Each delivery of a dispatch as status:courier:past-the-list, in order.</summary>
-    private string Outcomes(Guid dispatchId) => Scalar<string>(
+    /// <summary>Each delivery of a mailout as status:courier:past-the-list, in order.</summary>
+    private string Outcomes(Guid mailoutId) => Scalar<string>(
         """
         select string_agg(
             delivery_status || ':' || delivery_courier || ':' || delivery_is_past_allow_list,
             ',' order by delivery_number)
-        from public.delivery where dispatch_id = $1
-        """, dispatchId);
+        from public.delivery where mailout_id = $1
+        """, mailoutId);
 
-    private async Task<List<OperatorDelivery>> Deliveries(Guid dispatchId) =>
+    private async Task<List<OperatorDelivery>> Deliveries(Guid mailoutId) =>
         (await new OperatorReader(_database.DataSource!)
-            .ListDeliveriesAsync(dispatchId, null, null, 1, 10))!.Items;
+            .ListDeliveriesAsync(mailoutId, null, null, 1, 10))!.Items;
 
-    /// <summary>Why each delivery of a dispatch was sent or shredded, as code/detail, in order.</summary>
-    private async Task<string> Reasons(Guid dispatchId) =>
-        string.Join(",", (await Deliveries(dispatchId)).Select(x => $"{x.Reason}/{x.ReasonDetail}"));
+    /// <summary>Why each delivery of a mailout was sent or shredded, as code/detail, in order.</summary>
+    private async Task<string> Reasons(Guid mailoutId) =>
+        string.Join(",", (await Deliveries(mailoutId)).Select(x => $"{x.Reason}/{x.ReasonDetail}"));
 
     private sealed class Fixed(ICourier courier) : ICourierSource
     {
@@ -516,9 +516,9 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
         NullLogger<DeliveryPump>.Instance);
 
     private async Task<Guid> Submit(
-        string name, string domain, int recipients, string? tag = null, Guid? clientId = null)
+        string name, string domain, int recipients, string? tag = null, Guid? appId = null)
     {
-        var request = DispatchValidatorTests.Valid(name);
+        var request = MailoutValidatorTests.Valid(name);
         request.Sender = new SenderRequest { Domain = domain, FromAddress = $"noreply@{domain}" };
         if (tag is not null)
             request.Tag = tag;
@@ -531,18 +531,18 @@ public sealed class DomainPacingTests : IClassFixture<DispatchDatabase>
             })
         ];
 
-        var (dispatch, errors) = DispatchValidator.Validate(request);
+        var (mailout, errors) = MailoutValidator.Validate(request);
         Assert.Empty(errors);
 
-        var result = await new DispatchStore(_database.DataSource!)
-            .CreateAsync(clientId ?? _database.MailerId, dispatch!);
-        return result.Dispatch!.DispatchId;
+        var result = await new MailoutStore(_database.DataSource!)
+            .CreateAsync(appId ?? _database.MailerId, mailout!);
+        return result.Mailout!.MailoutId;
     }
 
-    private T Scalar<T>(string sql, Guid dispatchId)
+    private T Scalar<T>(string sql, Guid mailoutId)
     {
         using var command = _database.DataSource!.CreateCommand(sql);
-        command.Parameters.AddWithValue(dispatchId);
+        command.Parameters.AddWithValue(mailoutId);
         return (T)command.ExecuteScalar()!;
     }
 

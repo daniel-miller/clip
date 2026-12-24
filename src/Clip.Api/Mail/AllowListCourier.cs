@@ -64,16 +64,16 @@ public sealed class RecipientAllowList
 }
 
 /// <summary>
-/// The client and tag pairs whose mail reaches its recipient past the allow-list.
+/// The app and tag pairs whose mail reaches its recipient past the allow-list.
 /// </summary>
 /// <remarks>
-/// A rule covers a message only when the message's dispatch holds that one message. A password
+/// A rule covers a message only when the message's mailout holds that one message. A password
 /// reset always does. A mailout that carried the tag by mistake does not, so it is shredded and
 /// does not reach every real person in a copied list.
 /// </remarks>
 public sealed class AlwaysDeliverList
 {
-    private readonly List<(string Client, string Tag)> _rules;
+    private readonly List<(string App, string Tag)> _rules;
 
     public AlwaysDeliverList(IEnumerable<AlwaysDeliverRule?>? rules)
     {
@@ -81,28 +81,28 @@ public sealed class AlwaysDeliverList
         [
             .. (rules ?? [])
                 .OfType<AlwaysDeliverRule>()
-                .Where(x => !string.IsNullOrWhiteSpace(x.Client))
+                .Where(x => !string.IsNullOrWhiteSpace(x.App))
                 .Where(x => !string.IsNullOrWhiteSpace(x.Tag))
-                .Select(x => (x.Client.Trim(), x.Tag.Trim()))
+                .Select(x => (x.App.Trim(), x.Tag.Trim()))
         ];
     }
 
     public bool IsEmpty => _rules.Count == 0;
 
     /// <summary>Whether the message reaches its recipient, allowed or not.</summary>
-    public bool Covers(CourierMessage message) => message.DispatchSize == 1 && Names(message);
+    public bool Covers(CourierMessage message) => message.MailoutSize == 1 && Names(message);
 
     /// <summary>
-    /// Whether a rule names the message's client and tag, however many messages its dispatch
+    /// Whether a rule names the message's app and tag, however many messages its mailout
     /// holds.
     /// </summary>
     public bool Names(CourierMessage message)
     {
-        if (message.Client is not { } client || message.Tag is not { } tag)
+        if (message.App is not { } app || message.Tag is not { } tag)
             return false;
 
         return _rules.Any(x =>
-            string.Equals(x.Client, client.Trim(), StringComparison.OrdinalIgnoreCase)
+            string.Equals(x.App, app.Trim(), StringComparison.OrdinalIgnoreCase)
             && string.Equals(x.Tag, tag.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 }
@@ -116,7 +116,7 @@ public sealed class AlwaysDeliverList
 /// to prove real delivery - a test environment exercising Mailgun and its webhooks - while it
 /// holds a copy of production's recipients. A message to an allowed address goes to the real
 /// courier. A message to anyone else goes to the shredder, and is recorded as shredded, so
-/// the dispatch still runs to the end and every recipient still gets an outcome.
+/// the mailout still runs to the end and every recipient still gets an outcome.
 /// </para>
 /// <para>
 /// Copies are filtered too: an allowed recipient's cc and bcc lose any address that is not on
@@ -192,7 +192,7 @@ public sealed class AllowListCourier(
         // otherwise take for a fault.
         if (always?.Names(message) == true)
             return (false, new DeliveryReason(
-                DeliveryReason.NotAlone, message.DispatchSize.ToString(CultureInfo.InvariantCulture)));
+                DeliveryReason.NotAlone, message.MailoutSize.ToString(CultureInfo.InvariantCulture)));
 
         return (false, new DeliveryReason(
             DeliveryReason.NotAllowed, string.IsNullOrWhiteSpace(message.Tag) ? null : message.Tag.Trim()));

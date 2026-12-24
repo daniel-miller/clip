@@ -12,7 +12,7 @@ export const CONTROL_CLASS =
 /**
  * Rows a grid shows. Not a default - the only value.
  *
- * Twenty-five, matching the API's own page size for dispatches, so a grid that renders before its
+ * Twenty-five, matching the API's own page size for mailouts, so a grid that renders before its
  * first response and one that renders after it show the same number of rows. There is no
  * rows-per-page select: a page of results is meant to be read, and if twenty-five is the wrong
  * number it is the wrong number here rather than per grid.

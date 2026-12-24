@@ -42,7 +42,7 @@ export function pick(
   return messages.filter(
     (m) =>
       (!reason || (m.reason ?? NOT_RECORDED) === reason) &&
-      (!app || m.client === app) &&
+      (!app || m.app === app) &&
       (!since || new Date(m.writtenAt) >= since) &&
       (!needle ||
         [m.subject ?? "", ...recipients(m)].some((text) => text.toLowerCase().includes(needle))),
@@ -50,14 +50,14 @@ export function pick(
 }
 
 /**
- * The messages gathered by dispatch, each group where its first message was. A message of no known
- * dispatch stays on its own: going by the subject instead would merge two dispatches that share one.
+ * The messages gathered by mailout, each group where its first message was. A message of no known
+ * mailout stays on its own: going by the subject instead would merge two mailouts that share one.
  */
-export function byDispatch(messages: ShreddedMessage[]): ShreddedMessage[][] {
+export function byMailout(messages: ShreddedMessage[]): ShreddedMessage[][] {
   const groups = new Map<string, ShreddedMessage[]>();
 
   for (const message of messages) {
-    const key = message.dispatchId ?? message.name;
+    const key = message.mailoutId ?? message.name;
     const group = groups.get(key);
     if (group) group.push(message);
     else groups.set(key, [message]);
@@ -66,6 +66,6 @@ export function byDispatch(messages: ShreddedMessage[]): ShreddedMessage[][] {
   return [...groups.values()];
 }
 
-export function countDispatches(messages: ShreddedMessage[]): number {
-  return new Set(messages.flatMap((m) => m.dispatchId ?? [])).size;
+export function countMailouts(messages: ShreddedMessage[]): number {
+  return new Set(messages.flatMap((m) => m.mailoutId ?? [])).size;
 }

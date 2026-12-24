@@ -11,7 +11,7 @@ namespace Clip.Api.Operators;
 /// Authenticates a person from the session cookie.
 /// </summary>
 /// <remarks>
-/// A second scheme beside the client key, and deliberately separate from it: an endpoint names
+/// A second scheme beside the app key, and deliberately separate from it: an endpoint names
 /// the one it accepts, so a machine's key opens no operator page and an operator's session
 /// submits no mail. A signed-in person who is not on the list is authenticated and then
 /// forbidden, which is the difference between 401 and 403.

@@ -11,14 +11,14 @@ namespace Clip.Api.Tests;
 /// </summary>
 public sealed class DiagnosticTests : IClassFixture<ClipApiFactory>
 {
-    private readonly HttpClient _client;
+    private readonly HttpClient _app;
 
-    public DiagnosticTests(ClipApiFactory factory) => _client = factory.CreateClient();
+    public DiagnosticTests(ClipApiFactory factory) => _app = factory.CreateClient();
 
     [Fact]
     public async Task Health_answers_without_credentials()
     {
-        var response = await _client.GetAsync("diagnostic/health");
+        var response = await _app.GetAsync("diagnostic/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -32,8 +32,8 @@ public sealed class DiagnosticTests : IClassFixture<ClipApiFactory>
     [Fact]
     public async Task Version_agrees_with_health()
     {
-        var health = await _client.GetFromJsonAsync<HealthResponse>("diagnostic/health");
-        var version = await _client.GetFromJsonAsync<VersionResponse>("diagnostic/version");
+        var health = await _app.GetFromJsonAsync<HealthResponse>("diagnostic/health");
+        var version = await _app.GetFromJsonAsync<VersionResponse>("diagnostic/version");
 
         Assert.NotNull(health);
         Assert.NotNull(version);
@@ -45,7 +45,7 @@ public sealed class DiagnosticTests : IClassFixture<ClipApiFactory>
     {
         // A route that does not exist answers 401, not 404: without a key a caller cannot
         // tell which routes exist.
-        var response = await _client.GetAsync("no-such-route");
+        var response = await _app.GetAsync("no-such-route");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);

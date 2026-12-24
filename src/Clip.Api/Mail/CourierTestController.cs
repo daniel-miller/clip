@@ -1,11 +1,11 @@
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 
 using Microsoft.AspNetCore.Mvc;
 
 namespace Clip.Api.Mail;
 
 /// <summary>
-/// A way for a client to prove a courier works from one of its domains.
+/// A way for an app to prove a courier works from one of its domains.
 /// </summary>
 [ApiController]
 public sealed class CourierTestController(Couriers couriers) : ControllerBase
@@ -16,7 +16,7 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
     /// <remarks>
     /// <para>
     /// Nothing is recorded: this proves a courier and a domain's credentials work, and it is
-    /// not a dispatch. The wording is fixed, so the endpoint cannot be used to send anything
+    /// not a mailout. The wording is fixed, so the endpoint cannot be used to send anything
     /// but a message that says it is a test.
     /// </para>
     /// <para>
@@ -35,8 +35,8 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
     public async Task<IActionResult> Test(
         string name, [FromBody] CourierTestRequest request, CancellationToken cancellationToken)
     {
-        var client = ClientIdentity.From(User);
-        if (client is null)
+        var app = AppIdentity.From(User);
+        if (app is null)
             return Unauthorized();
 
         var courier = couriers.Build(name);
@@ -55,11 +55,11 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
                 detail: "Send one email address in 'to', for example you@example.org.");
 
         var domain = request.Domain?.Trim().ToLowerInvariant() ?? string.Empty;
-        if (!client.MayUse(domain))
+        if (!app.MayUse(domain))
             return Problem(
                 title: "That domain is not yours to send from.",
                 statusCode: StatusCodes.Status403Forbidden,
-                detail: $"The client '{client.Handle}' has not been granted '{domain}'. "
+                detail: $"The app '{app.Handle}' has not been granted '{domain}'. "
                     + "GET /me lists the domains it may use.");
 
         var fromAddress = string.IsNullOrWhiteSpace(request.FromAddress)
@@ -82,11 +82,11 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
         {
             DeliveryId = Guid.Empty,
             Domain = domain,
-            From = CourierMessage.FormatFrom($"Clip test ({client.Name})", fromAddress),
+            From = CourierMessage.FormatFrom($"Clip test ({app.Name})", fromAddress),
             To = to,
             Subject = "Clip courier test",
-            Text = Wording(courier, client, domain),
-            Html = $"<p>{Wording(courier, client, domain)}</p>",
+            Text = Wording(courier, app, domain),
+            Html = $"<p>{Wording(courier, app, domain)}</p>",
             Tag = "clip-test",
             // Without it the shredder would say the environment shreds all mail, which is not
             // so when the shredder was only asked for by name.
@@ -110,16 +110,16 @@ public sealed class CourierTestController(Couriers couriers) : ControllerBase
         });
     }
 
-    private static string Wording(ICourier courier, ClientIdentity client, string domain) =>
+    private static string Wording(ICourier courier, AppIdentity app, string domain) =>
         $"This is a test of the {courier.Name} courier, sent through Clip from {domain} at the "
-        + $"request of {client.Name}. Nobody is due a message because of it, and nothing about "
+        + $"request of {app.Name}. Nobody is due a message because of it, and nothing about "
         + "it was recorded as sent.";
 
 }
 
 public sealed class CourierTestRequest
 {
-    /// <summary>The sending domain, which the client must have been granted.</summary>
+    /// <summary>The sending domain, which the app must have been granted.</summary>
     public string? Domain { get; set; }
 
     /// <summary>The sender's address on that domain. Defaults to postmaster.</summary>

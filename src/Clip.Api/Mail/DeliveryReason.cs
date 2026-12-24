@@ -16,7 +16,7 @@ public sealed record DeliveryReason(string Code, string? Detail = null)
     public const string AllowedRecipient = "allowed-recipient";
 
     /// <summary>
-    /// Sent: the recipient is not on the allow-list, and a rule always delivers the client's
+    /// Sent: the recipient is not on the allow-list, and a rule always delivers the app's
     /// mail with this tag. The detail is the tag.
     /// </summary>
     public const string AlwaysDelivered = "always-delivered";
@@ -29,7 +29,7 @@ public sealed record DeliveryReason(string Code, string? Detail = null)
 
     /// <summary>
     /// Shredded: the recipient is not on the allow-list, and the rule for this tag covers only a
-    /// dispatch of one message. The detail is how many messages the dispatch holds.
+    /// mailout of one message. The detail is how many messages the mailout holds.
     /// </summary>
     public const string NotAlone = "not-alone";
 
@@ -37,7 +37,7 @@ public sealed record DeliveryReason(string Code, string? Detail = null)
     public const string Shredder = "shredder";
 
     /// <summary>
-    /// Shredded: a client tested the shredder by name. It is no delivery, and the shredder may
+    /// Shredded: an app tested the shredder by name. It is no delivery, and the shredder may
     /// not be the courier in force.
     /// </summary>
     public const string ShredderTest = "shredder-test";

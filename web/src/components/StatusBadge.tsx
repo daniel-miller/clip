@@ -1,9 +1,9 @@
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { count, stateText, statusText } from "@/lib/status";
-import { deliveryStatuses, type DeliveryStatus, type DispatchState } from "@/lib/types";
+import { deliveryStatuses, type DeliveryStatus, type MailoutState } from "@/lib/types";
 
-export function StateBadge({ state }: { state: DispatchState }) {
+export function StateBadge({ state }: { state: MailoutState }) {
   const text = stateText[state] ?? { label: state, tone: "outline" as const, meaning: "" };
 
   return (

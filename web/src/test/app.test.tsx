@@ -9,13 +9,13 @@ import { plural } from "@/lib/status";
 describe("withQuery", () => {
   it("leaves out blank values and trims the rest", () => {
     expect(
-      withQuery("/operator/dispatches", { state: "", client: null, search: " hello ", take: 50 }),
-    ).toBe("/operator/dispatches?search=hello&take=50");
+      withQuery("/operator/mailouts", { state: "", app: null, search: " hello ", take: 50 }),
+    ).toBe("/operator/mailouts?search=hello&take=50");
   });
 
   it("returns the bare path when nothing is set", () => {
-    expect(withQuery("/operator/dispatches", { state: "", before: undefined })).toBe(
-      "/operator/dispatches",
+    expect(withQuery("/operator/mailouts", { state: "", before: undefined })).toBe(
+      "/operator/mailouts",
     );
   });
 });
@@ -71,7 +71,7 @@ describe("StatusCounts", () => {
 });
 
 describe("MessageFrame", () => {
-  it("shows a client's html in a frame that runs no script and keeps no origin", () => {
+  it("shows an app's html in a frame that runs no script and keeps no origin", () => {
     render(<MessageFrame html="<script>alert(1)</script><p>Hello</p>" title="Message" />);
 
     const frame = screen.getByTitle("Message");

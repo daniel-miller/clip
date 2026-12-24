@@ -3,11 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 
+using Clip.Api.Apps;
 using Clip.Api.Attachments;
-using Clip.Api.Clients;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -18,16 +18,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Clip.Api.Tests;
 
 /// <summary>
-/// Files uploaded to a dispatch and sent with its mail: the real endpoints, store, disk and
+/// Files uploaded to a mailout and sent with its mail: the real endpoints, store, disk and
 /// pump, against a real database. Each test is a no-op on a machine without Postgres.
 /// </summary>
 public sealed class AttachmentEndpointTests
-    : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>, IDisposable
+    : IClassFixture<ClipApiFactory>, IClassFixture<MailoutDatabase>, IDisposable
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4];
     private static readonly byte[] Pdf = [0x25, 0x50, 0x44, 0x46, 5, 6, 7, 8, 9];
 
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TemporaryFolder _disk = new();
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
@@ -35,7 +35,7 @@ public sealed class AttachmentEndpointTests
     private readonly WebApplicationFactory<Program>? _app;
     private readonly HttpClient? _client;
 
-    public AttachmentEndpointTests(ClipApiFactory factory, DispatchDatabase database)
+    public AttachmentEndpointTests(ClipApiFactory factory, MailoutDatabase database)
     {
         _database = database;
         _settings = new AttachmentSettings { Path = _disk.Path, MaxTotalMegabytes = 1, MaxCount = 3 };
@@ -57,8 +57,8 @@ public sealed class AttachmentEndpointTests
     public async Task Files_are_uploaded_once_and_sent_with_every_delivery()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("with-files");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("with-files");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         var agenda = await Upload(url, "Agenda.pdf", Pdf, "application/pdf");
         Assert.Equal(HttpStatusCode.Created, agenda.StatusCode);
@@ -76,8 +76,8 @@ public sealed class AttachmentEndpointTests
         var listed = await _client!.GetFromJsonAsync<List<AttachmentResponse>>($"{url}/attachments");
         Assert.Equal(["Agenda.pdf", "logo.png"], listed!.Select(x => x.Name));
 
-        // On disk under the dispatch, each named by the hash of its bytes.
-        var onDisk = Directory.GetFiles(Path.Combine(_disk.Path, dispatch.DispatchId.ToString("N")));
+        // On disk under the mailout, each named by the hash of its bytes.
+        var onDisk = Directory.GetFiles(Path.Combine(_disk.Path, mailout.MailoutId.ToString("N")));
         Assert.Equal(2, onDisk.Length);
         Assert.Contains(onDisk, path => Path.GetFileName(path) == attached.Sha256);
 
@@ -108,8 +108,8 @@ public sealed class AttachmentEndpointTests
             new ShredderOptions { Path = shredded.Path }, NullLogger<ShredderCourier>.Instance);
         _courier.Answer = message => shredder.SendAsync(message).GetAwaiter().GetResult();
 
-        var dispatch = await Open("shredded-files", html: "<p><img src=\"cid:logo\"> Welcome.</p>", recipients: 1);
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("shredded-files", html: "<p><img src=\"cid:logo\"> Welcome.</p>", recipients: 1);
+        var url = $"mailouts/{mailout.MailoutId}";
 
         await Upload(url, "company logo.png", Png, "image/png", disposition: "inline", contentId: "logo");
         await Upload(url, "Agenda.pdf", Pdf, "application/pdf");
@@ -126,8 +126,8 @@ public sealed class AttachmentEndpointTests
     public async Task The_same_upload_twice_is_one_file_and_a_different_file_under_its_name_is_a_conflict()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("uploaded-twice");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("uploaded-twice");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         var first = await Upload(url, "Agenda.pdf", Pdf, "application/pdf");
         var again = await Upload(url, "Agenda.pdf", Pdf, "application/pdf");
@@ -154,11 +154,11 @@ public sealed class AttachmentEndpointTests
     }
 
     [Fact]
-    public async Task Files_are_only_added_while_the_dispatch_is_open()
+    public async Task Files_are_only_added_while_the_mailout_is_open()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("sealed-early");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("sealed-early");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         await Upload(url, "Agenda.pdf", Pdf, "application/pdf");
         await Seal(url, recipients: 2, files: 1);
@@ -175,28 +175,28 @@ public sealed class AttachmentEndpointTests
     public async Task A_seal_is_refused_when_a_file_never_arrived()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("file-lost");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("file-lost");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         await Upload(url, "Agenda.pdf", Pdf, "application/pdf");
 
-        // The client uploaded two; one was lost on the way.
+        // The app uploaded two; one was lost on the way.
         var refused = await Seal(url, recipients: 2, files: 2);
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Contains("holds 1 file(s), not 2",
             (await refused.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail);
 
-        var state = await _client!.GetFromJsonAsync<DispatchResponse>(url);
-        Assert.Equal(DispatchState.Open, state!.State);
+        var state = await _client!.GetFromJsonAsync<MailoutResponse>(url);
+        Assert.Equal(MailoutState.Open, state!.State);
         Assert.Equal(0, await Pump().RunOnceAsync());
     }
 
     [Fact]
-    public async Task A_dispatchs_files_have_a_total_size_and_a_count_they_cannot_pass()
+    public async Task A_mailouts_files_have_a_total_size_and_a_count_they_cannot_pass()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("too-much");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("too-much");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         // The limit here is 1 MB in all and three files.
         var sixHundredK = new byte[600 * 1024];
@@ -214,29 +214,29 @@ public sealed class AttachmentEndpointTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Upload(url, "c.txt", [3], "text/plain")).StatusCode);
 
         // Nothing is left behind on disk from an upload that was cut off partway.
-        Assert.Empty(Directory.GetFiles(Path.Combine(_disk.Path, dispatch.DispatchId.ToString("N")), "*.tmp"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_disk.Path, mailout.MailoutId.ToString("N")), "*.tmp"));
     }
 
     [Fact]
     public async Task A_file_name_cannot_reach_outside_the_folder_and_an_odd_type_is_not_passed_on()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("hostile");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("hostile");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         var response = await Upload(url, "..\\..\\..\\evil.txt", [1, 2], "text/html\"><script>");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var stored = await response.Content.ReadFromJsonAsync<AttachmentResponse>();
-        // The name is cut to its last segment, and the type the client claimed is dropped
+        // The name is cut to its last segment, and the type the app claimed is dropped
         // for the one the extension implies.
         Assert.Equal("evil.txt", stored!.Name);
         Assert.Equal("text/plain", stored.ContentType);
 
-        // Everything written is inside the dispatch's own folder.
+        // Everything written is inside the mailout's own folder.
         var written = Directory.GetFiles(_disk.Path, "*", SearchOption.AllDirectories);
         Assert.All(written, path => Assert.StartsWith(
-            Path.Combine(_disk.Path, dispatch.DispatchId.ToString("N")), path));
+            Path.Combine(_disk.Path, mailout.MailoutId.ToString("N")), path));
 
         // An inline image whose name cannot be a content id needs one given.
         Assert.Equal(HttpStatusCode.BadRequest,
@@ -253,8 +253,8 @@ public sealed class AttachmentEndpointTests
     public async Task A_file_sent_without_a_type_gets_one_from_its_extension()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("untyped");
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("untyped");
+        var url = $"mailouts/{mailout.MailoutId}";
 
         async Task<string> TypeOf(string name, string? sent) =>
             (await (await Upload(url, name, [.. Png, (byte)name.Length], sent))
@@ -263,22 +263,22 @@ public sealed class AttachmentEndpointTests
         Assert.Equal("image/png", await TypeOf("logo.png", null));
         Assert.Equal("application/pdf", await TypeOf("Agenda.PDF", "application/octet-stream"));
 
-        // A type the client did give is kept, and a name that says nothing stays unknown.
+        // A type the app did give is kept, and a name that says nothing stays unknown.
         Assert.Equal("image/x-custom", await TypeOf("photo.png.bak", "image/x-custom"));
     }
 
     [Fact]
-    public async Task Another_clients_dispatch_takes_no_files_and_nothing_is_written_for_it()
+    public async Task Another_apps_mailout_takes_no_files_and_nothing_is_written_for_it()
     {
         if (NoDatabase) return;
-        var dispatch = await Open("not-yours");
+        var mailout = await Open("not-yours");
 
         var learning = Client(Host(_app!, _database.LearningId, _settings));
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var url = $"mailouts/{mailout.MailoutId}";
 
         Assert.Equal(HttpStatusCode.NotFound, (await Upload(url, "x.pdf", Pdf, "application/pdf", learning)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await learning.GetAsync($"{url}/attachments")).StatusCode);
-        Assert.False(Directory.Exists(Path.Combine(_disk.Path, dispatch.DispatchId.ToString("N"))));
+        Assert.False(Directory.Exists(Path.Combine(_disk.Path, mailout.MailoutId.ToString("N"))));
     }
 
     [Fact]
@@ -287,8 +287,8 @@ public sealed class AttachmentEndpointTests
         if (NoDatabase) return;
         var client = Client(Host(_app!, _database.MailerId, new AttachmentSettings()));
 
-        var dispatch = await Open("no-folder", client: client);
-        var response = await Upload($"dispatches/{dispatch.DispatchId}", "x.pdf", Pdf, "application/pdf", client);
+        var mailout = await Open("no-folder", client: client);
+        var response = await Upload($"mailouts/{mailout.MailoutId}", "x.pdf", Pdf, "application/pdf", client);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
@@ -298,13 +298,13 @@ public sealed class AttachmentEndpointTests
     {
         if (NoDatabase) return;
 
-        // The worker is on here, as it is on a server, so the seal sends a small dispatch.
+        // The worker is on here, as it is on a server, so the seal sends a small mailout.
         var app = _app!.WithWebHostBuilder(builder => builder.ConfigureTestServices(
             services => services.AddSingleton(new WorkerSettings())));
         var client = Client(app);
 
-        var dispatch = await Open("alert-with-file", recipients: 1, client: client);
-        var url = $"dispatches/{dispatch.DispatchId}";
+        var mailout = await Open("alert-with-file", recipients: 1, client: client);
+        var url = $"mailouts/{mailout.MailoutId}";
 
         await Upload(url, "Agenda.pdf", Pdf, "application/pdf", client);
 
@@ -314,8 +314,8 @@ public sealed class AttachmentEndpointTests
             ExpectedAttachments = 1
         });
 
-        var sealedDispatch = await response.Content.ReadFromJsonAsync<DispatchResponse>();
-        Assert.Equal(DeliveryStatus.Queued, Assert.Single(sealedDispatch!.Results!).Status);
+        var sealedMailout = await response.Content.ReadFromJsonAsync<MailoutResponse>();
+        Assert.Equal(DeliveryStatus.Queued, Assert.Single(sealedMailout!.Results!).Status);
 
         var message = Assert.Single(_courier.Sent);
         Assert.Equal("Agenda.pdf", Assert.Single(message.Attachments).Name);
@@ -324,14 +324,14 @@ public sealed class AttachmentEndpointTests
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private WebApplicationFactory<Program> Host(
-        WebApplicationFactory<Program> factory, Guid clientId, AttachmentSettings settings)
+        WebApplicationFactory<Program> factory, Guid appId, AttachmentSettings settings)
     {
-        var signedIn = TestClients.Mailer();
-        signedIn.ClientId = clientId;
+        var signedIn = TestApps.Mailer();
+        signedIn.AppId = appId;
 
         return factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(signedIn));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(signedIn));
             services.AddSingleton(_database.DataSource!);
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton<ICourierSource>(_courier);
@@ -342,31 +342,31 @@ public sealed class AttachmentEndpointTests
     private static HttpClient Client(WebApplicationFactory<Program> app)
     {
         var client = app.CreateClient();
-        client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
         return client;
     }
 
     private DeliveryPump Pump() => _app!.Services.GetRequiredService<DeliveryPump>();
 
-    private async Task<DispatchResponse> Open(
+    private async Task<MailoutResponse> Open(
         string name, string? html = null, int recipients = 2, HttpClient? client = null)
     {
-        var request = DispatchValidatorTests.Valid(name);
+        var request = MailoutValidatorTests.Valid(name);
         request.Sealed = false;
         request.Html = html ?? request.Html;
         request.Recipients = request.Recipients!.Take(recipients).ToList();
 
-        var response = await (client ?? _client!).PostAsJsonAsync("dispatches", request);
+        var response = await (client ?? _client!).PostAsJsonAsync("mailouts", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<DispatchResponse>())!;
+        return (await response.Content.ReadFromJsonAsync<MailoutResponse>())!;
     }
 
     private Task<HttpResponseMessage> Upload(
-        string dispatchUrl, string name, byte[] bytes, string? contentType, HttpClient client) =>
-        Upload(dispatchUrl, name, bytes, contentType, null, null, client);
+        string mailoutUrl, string name, byte[] bytes, string? contentType, HttpClient client) =>
+        Upload(mailoutUrl, name, bytes, contentType, null, null, client);
 
     private Task<HttpResponseMessage> Upload(
-        string dispatchUrl, string name, byte[] bytes, string? contentType,
+        string mailoutUrl, string name, byte[] bytes, string? contentType,
         string? disposition = null, string? contentId = null, HttpClient? client = null)
     {
         var file = new ByteArrayContent(bytes);
@@ -381,11 +381,11 @@ public sealed class AttachmentEndpointTests
         if (contentId is not null)
             form.Add(new StringContent(contentId), "contentId");
 
-        return (client ?? _client!).PostAsync($"{dispatchUrl}/attachments", form);
+        return (client ?? _client!).PostAsync($"{mailoutUrl}/attachments", form);
     }
 
-    private Task<HttpResponseMessage> Seal(string dispatchUrl, int recipients, int files) =>
-        _client!.PostAsJsonAsync($"{dispatchUrl}/seal", new SealRequest
+    private Task<HttpResponseMessage> Seal(string mailoutUrl, int recipients, int files) =>
+        _client!.PostAsJsonAsync($"{mailoutUrl}/seal", new SealRequest
         {
             ExpectedCount = recipients,
             ExpectedAttachments = files

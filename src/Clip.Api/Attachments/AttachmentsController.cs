@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 
-using Clip.Api.Clients;
-using Clip.Api.Dispatches;
+using Clip.Api.Apps;
+using Clip.Api.Mailouts;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
@@ -9,11 +9,11 @@ using Microsoft.AspNetCore.StaticFiles;
 namespace Clip.Api.Attachments;
 
 /// <summary>
-/// The files a dispatch sends with every message.
+/// The files a mailout sends with every message.
 /// </summary>
 [ApiController]
 public sealed partial class AttachmentsController(
-    IDispatchStore store, AttachmentFiles files, AttachmentSettings settings) : ControllerBase
+    IMailoutStore store, AttachmentFiles files, AttachmentSettings settings) : ControllerBase
 {
     public const string Attachment = "attachment";
     public const string Inline = "inline";
@@ -29,7 +29,7 @@ public sealed partial class AttachmentsController(
     private static partial Regex MediaType();
 
     /// <summary>
-    /// Uploads one file to an open dispatch, as multipart form data.
+    /// Uploads one file to an open mailout, as multipart form data.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -39,25 +39,26 @@ public sealed partial class AttachmentsController(
     /// file name.
     /// </para>
     /// <para>
-    /// A file is uploaded once and sent with every delivery of the dispatch. Uploading the
+    /// A file is uploaded once and sent with every delivery of the mailout. Uploading the
     /// same file again under the same name answers 200 with the first upload; a different
     /// file under a name already used is a 409.
     /// </para>
     /// </remarks>
-    [HttpPost("dispatches/{dispatchId:guid}/attachments")]
+    [HttpPost("mailouts/{mailoutId:guid}/attachments")]
+    [HttpPost("dispatches/{mailoutId:guid}/attachments", Order = 1)]
     [RequestSizeLimit(64 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 64 * 1024 * 1024)]
     [ProducesResponseType(typeof(AttachmentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(AttachmentResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Upload(
-        Guid dispatchId,
+        Guid mailoutId,
         IFormFile? file,
         [FromForm] string? disposition,
         [FromForm] string? contentId,
         CancellationToken cancellationToken)
     {
-        var client = ClientIdentity.From(User);
-        if (client is null)
+        var app = AppIdentity.From(User);
+        if (app is null)
             return Unauthorized();
 
         if (!files.IsConfigured)
@@ -71,7 +72,7 @@ public sealed partial class AttachmentsController(
         if (file is null || file.Length == 0)
             return Invalid("file", "Send the file as the 'file' part of a multipart form.");
 
-        // Only the last segment of whatever the client called it, so a name can never be
+        // Only the last segment of whatever the app called it, so a name can never be
         // read as a folder. It is stored and shown; it is never used to build a path.
         // Cut at either kind of separator, whatever this server runs on. Path.GetFileName only
         // knows the host's own: on Linux it would keep "..\..\evil.txt" whole, as one name.
@@ -104,17 +105,17 @@ public sealed partial class AttachmentsController(
             ? file.ContentType!.ToLowerInvariant()
             : Unknown;
 
-        // Many clients upload everything as application/octet-stream. An inline image sent
-        // under that type is not shown by most mail programs, so when the client did not say
+        // Many apps upload everything as application/octet-stream. An inline image sent
+        // under that type is not shown by most mail programs, so when the app did not say
         // what the file is, the extension does.
         if (contentType == Unknown && ByExtension.TryGetContentType(name, out var inferred))
             contentType = inferred;
 
-        // ── Whose dispatch ──
+        // ── Whose mailout ──
 
         // Checked before a byte is written, so a stranger cannot fill the disk.
-        if (await store.FindAsync(client.Id, dispatchId, cancellationToken) is null)
-            return NoSuchDispatch();
+        if (await store.FindAsync(app.Id, mailoutId, cancellationToken) is null)
+            return NoSuchMailout();
 
         // ── Keep the bytes, then record them ──
 
@@ -122,7 +123,7 @@ public sealed partial class AttachmentsController(
         try
         {
             await using var content = file.OpenReadStream();
-            stored = await files.SaveAsync(dispatchId, content, settings.MaxTotalBytes, cancellationToken);
+            stored = await files.SaveAsync(mailoutId, content, settings.MaxTotalBytes, cancellationToken);
         }
         catch (FileTooLargeException)
         {
@@ -130,56 +131,57 @@ public sealed partial class AttachmentsController(
         }
 
         var (outcome, record) = await store.AttachAsync(
-            client.Id, dispatchId,
+            app.Id, mailoutId,
             new NewAttachment(name, disposition, contentId, contentType, stored.Size, stored.Sha256),
             settings.MaxCount, settings.MaxTotalBytes, cancellationToken);
 
         return outcome switch
         {
-            AttachOutcome.NotFound => NoSuchDispatch(),
+            AttachOutcome.NotFound => NoSuchMailout(),
 
-            AttachOutcome.Attached => CreatedAtAction(nameof(List), new { dispatchId }, ToResponse(record!)),
+            AttachOutcome.Attached => CreatedAtAction(nameof(List), new { mailoutId }, ToResponse(record!)),
 
             AttachOutcome.Replayed => Ok(ToResponse(record!)),
 
             AttachOutcome.NotOpen => Problem(
-                title: "The dispatch is not open.",
+                title: "The mailout is not open.",
                 statusCode: StatusCodes.Status409Conflict,
-                detail: "Files are added while a dispatch is open, before it is sealed. Open it "
+                detail: "Files are added while a mailout is open, before it is sealed. Open it "
                     + "with \"sealed\": false, upload its files, then seal it."),
 
             AttachOutcome.Conflict => Problem(
                 title: "That name is already in use.",
                 statusCode: StatusCodes.Status409Conflict,
-                detail: $"The dispatch already has a different {record!.Disposition} file called "
+                detail: $"The mailout already has a different {record!.Disposition} file called "
                     + $"'{record.Name}'" + (record.ContentId is null ? "." : $" with the content id '{record.ContentId}'.")),
 
             AttachOutcome.TooMany => Problem(
-                title: "The dispatch has too many files.",
+                title: "The mailout has too many files.",
                 statusCode: StatusCodes.Status422UnprocessableEntity,
-                detail: $"A dispatch carries at most {settings.MaxCount} files."),
+                detail: $"A mailout carries at most {settings.MaxCount} files."),
 
             _ => TooLarge()
         };
     }
 
-    [HttpGet("dispatches/{dispatchId:guid}/attachments")]
+    [HttpGet("mailouts/{mailoutId:guid}/attachments")]
+    [HttpGet("dispatches/{mailoutId:guid}/attachments", Order = 1)]
     [ProducesResponseType(typeof(List<AttachmentResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(Guid dispatchId, CancellationToken cancellationToken)
+    public async Task<IActionResult> List(Guid mailoutId, CancellationToken cancellationToken)
     {
-        var client = ClientIdentity.From(User);
-        if (client is null)
+        var app = AppIdentity.From(User);
+        if (app is null)
             return Unauthorized();
 
-        var records = await store.ListAttachmentsAsync(client.Id, dispatchId, cancellationToken);
+        var records = await store.ListAttachmentsAsync(app.Id, mailoutId, cancellationToken);
 
-        return records is null ? NoSuchDispatch() : Ok(records.Select(ToResponse).ToList());
+        return records is null ? NoSuchMailout() : Ok(records.Select(ToResponse).ToList());
     }
 
     private ObjectResult TooLarge() => Problem(
-        title: "The dispatch's files are too large.",
+        title: "The mailout's files are too large.",
         statusCode: StatusCodes.Status413PayloadTooLarge,
-        detail: $"The files of one dispatch may total {settings.MaxTotalMegabytes} MB, because "
+        detail: $"The files of one mailout may total {settings.MaxTotalMegabytes} MB, because "
             + "every one of them is sent with every message.");
 
     private ActionResult Invalid(string field, string message)
@@ -188,10 +190,10 @@ public sealed partial class AttachmentsController(
         return ValidationProblem(ModelState);
     }
 
-    private ObjectResult NoSuchDispatch() => Problem(
-        title: "No such dispatch",
+    private ObjectResult NoSuchMailout() => Problem(
+        title: "No such mailout",
         statusCode: StatusCodes.Status404NotFound,
-        detail: "This client has no dispatch with that id.");
+        detail: "This app has no mailout with that id.");
 
     private static AttachmentResponse ToResponse(AttachmentRecord record) => new()
     {

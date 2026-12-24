@@ -1,10 +1,10 @@
 using System.Text.RegularExpressions;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Internals;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,11 +12,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace Clip.Api.Operators;
 
 /// <summary>
-/// What a signed-in person can look at and do: dispatches and their deliveries, holding,
-/// releasing, cancelling and retrying mail, and editing a client.
+/// What a signed-in person can look at and do: mailouts and their deliveries, holding,
+/// releasing, cancelling and retrying mail, and editing an app.
 /// </summary>
 /// <remarks>
-/// Everything here is an operator's, across every client. A dispatch, a delivery or a client that
+/// Everything here is an operator's, across every app. A mailout, a delivery or an app that
 /// does not exist answers 404.
 /// </remarks>
 [ApiController]
@@ -24,7 +24,7 @@ namespace Clip.Api.Operators;
 public sealed partial class OperatorController(
     IOperatorReader reader,
     IOperatorActions actions,
-    IClientEditor editor,
+    IAppEditor editor,
     IDeliveryQueue queue,
     WorkerSignal signal,
     ShreddedMail shredded,
@@ -44,8 +44,8 @@ public sealed partial class OperatorController(
     /// <summary>The longest window the dashboard counts over.</summary>
     private const int MaxDashboardDays = 90;
 
-    private const int MaxClientName = 100;
-    private const int MaxClientHandle = 100;
+    private const int MaxAppName = 100;
+    private const int MaxAppHandle = 100;
     private const int MaxDomain = 253;
     private const int MaxTag = 128;
 
@@ -56,28 +56,28 @@ public sealed partial class OperatorController(
     [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")]
     private static partial Regex DomainShape();
 
-    /// <summary>Dispatches, newest first.</summary>
-    /// <param name="state">Only dispatches in this state.</param>
-    /// <param name="client">Only this client's, by its handle.</param>
-    /// <param name="search">Text in the label, the subject or the client's own key.</param>
+    /// <summary>Mailouts, newest first.</summary>
+    /// <param name="state">Only mailouts in this state.</param>
+    /// <param name="app">Only this app's, by its handle.</param>
+    /// <param name="search">Text in the label, the subject or the app's own key.</param>
     /// <param name="page">1-based. Below 1 is read as the first page.</param>
     /// <param name="pageSize">How many to a page, up to 200.</param>
-    [HttpGet("operator/dispatches")]
-    [ProducesResponseType(typeof(OperatorDispatchPage), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Dispatches(
-        [FromQuery] string? state, [FromQuery] string? client, [FromQuery] string? search,
+    [HttpGet("operator/mailouts")]
+    [ProducesResponseType(typeof(OperatorMailoutPage), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Mailouts(
+        [FromQuery] string? state, [FromQuery] string? app, [FromQuery] string? search,
         [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
-        if (!string.IsNullOrWhiteSpace(state) && !DispatchState.All.Contains(state.Trim()))
+        if (!string.IsNullOrWhiteSpace(state) && !MailoutState.All.Contains(state.Trim()))
             return Problem(
                 title: "Unknown state",
-                detail: $"Use one of: {string.Join(", ", DispatchState.All)}.",
+                detail: $"Use one of: {string.Join(", ", MailoutState.All)}.",
                 statusCode: StatusCodes.Status400BadRequest);
 
-        return Ok(await reader.ListDispatchesAsync(
+        return Ok(await reader.ListMailoutsAsync(
             state,
-            client,
+            app,
             search,
             Math.Max(1, page),
             PageSize(pageSize),
@@ -87,25 +87,25 @@ public sealed partial class OperatorController(
     /// <summary>The size asked for, or the default when none or nonsense is asked; never past 200.</summary>
     private static int PageSize(int asked) => asked < 1 ? DefaultPageSize : Math.Min(asked, MaxTake);
 
-    [HttpGet("operator/dispatches/{dispatchId:guid}")]
-    [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Dispatch(Guid dispatchId, CancellationToken cancellationToken)
+    [HttpGet("operator/mailouts/{mailoutId:guid}")]
+    [ProducesResponseType(typeof(OperatorMailout), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Mailout(Guid mailoutId, CancellationToken cancellationToken)
     {
-        var dispatch = await reader.FindDispatchAsync(dispatchId, cancellationToken);
+        var mailout = await reader.FindMailoutAsync(mailoutId, cancellationToken);
 
-        return dispatch is null ? NoSuchDispatch() : Ok(dispatch);
+        return mailout is null ? NoSuchMailout() : Ok(mailout);
     }
 
-    /// <summary>A dispatch's deliveries, in the order they were submitted.</summary>
-    /// <param name="dispatchId">The dispatch.</param>
+    /// <summary>A mailout's deliveries, in the order they were submitted.</summary>
+    /// <param name="mailoutId">The mailout.</param>
     /// <param name="status">Only deliveries in this status.</param>
     /// <param name="address">Text in the recipient's address.</param>
     /// <param name="page">1-based. Below 1 is read as the first page.</param>
     /// <param name="pageSize">How many to a page, up to 200.</param>
-    [HttpGet("operator/dispatches/{dispatchId:guid}/deliveries")]
+    [HttpGet("operator/mailouts/{mailoutId:guid}/deliveries")]
     [ProducesResponseType(typeof(OperatorDeliveryPage), StatusCodes.Status200OK)]
     public async Task<IActionResult> Deliveries(
-        Guid dispatchId, [FromQuery] string? status, [FromQuery] string? address,
+        Guid mailoutId, [FromQuery] string? status, [FromQuery] string? address,
         [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
@@ -116,9 +116,9 @@ public sealed partial class OperatorController(
                 statusCode: StatusCodes.Status400BadRequest);
 
         var deliveries = await reader.ListDeliveriesAsync(
-            dispatchId, status, address, Math.Max(1, page), PageSize(pageSize), cancellationToken);
+            mailoutId, status, address, Math.Max(1, page), PageSize(pageSize), cancellationToken);
 
-        return deliveries is null ? NoSuchDispatch() : Ok(deliveries);
+        return deliveries is null ? NoSuchMailout() : Ok(deliveries);
     }
 
     /// <summary>What the courier reported about one delivery, newest first.</summary>
@@ -129,10 +129,10 @@ public sealed partial class OperatorController(
 
     /// <summary>
     /// What the couriers reported, newest first. An event about mail Clip never sent matched no
-    /// delivery, so it names no client.
+    /// delivery, so it names no app.
     /// </summary>
     /// <param name="type">Only events of this type, such as delivered or failed.</param>
-    /// <param name="client">Only events about this client's mail, by its handle.</param>
+    /// <param name="app">Only events about this app's mail, by its handle.</param>
     /// <param name="search">Text in the recipient, the courier's message id, the domain or the reason.</param>
     /// <param name="matched">True for events about mail Clip sent, false for the rest.</param>
     /// <param name="queue1">Only events whose queue's first part is this, such as an environment.</param>
@@ -142,14 +142,14 @@ public sealed partial class OperatorController(
     [HttpGet("operator/events")]
     [ProducesResponseType(typeof(OperatorCourierEventPage), StatusCodes.Status200OK)]
     public async Task<IActionResult> CourierEvents(
-        [FromQuery] string? type, [FromQuery] string? client, [FromQuery] string? search,
+        [FromQuery] string? type, [FromQuery] string? app, [FromQuery] string? search,
         [FromQuery] bool? matched, [FromQuery] string? queue1, [FromQuery] string? queue2,
         [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
         var found = await reader.ListCourierEventsAsync(
             type,
-            client,
+            app,
             search,
             matched,
             Math.Max(1, page),
@@ -232,7 +232,7 @@ public sealed partial class OperatorController(
     /// </summary>
     /// <remarks>
     /// The html is returned as text for the web app to show in a frame that runs no script.
-    /// It is what a client submitted, so it is never to be put into a page as markup.
+    /// It is what an app submitted, so it is never to be put into a page as markup.
     /// </remarks>
     [HttpGet("operator/deliveries/{deliveryId:guid}/message")]
     [ProducesResponseType(typeof(OperatorMessage), StatusCodes.Status200OK)]
@@ -267,7 +267,7 @@ public sealed partial class OperatorController(
         var messages = items.ToList();
 
         // Looked up now and not kept in the file, so mail shredded before this was asked has them
-        // too, and a client renamed since is given its current handle. A courier test is no
+        // too, and an app renamed since is given its current handle. A courier test is no
         // delivery, and a delivery can be removed before its file: both go without.
         var sources = (await reader.FindSourcesAsync(
                 [.. messages.Select(x => x.DeliveryId).OfType<Guid>().Where(x => x != Guid.Empty).Distinct()],
@@ -282,7 +282,7 @@ public sealed partial class OperatorController(
             [
                 .. messages.Select(x =>
                     x.DeliveryId is { } id && sources.TryGetValue(id, out var source)
-                        ? x with { Client = source.Client, DispatchId = source.DispatchId }
+                        ? x with { App = source.App, MailoutId = source.MailoutId }
                         : x)
             ]
         });
@@ -326,40 +326,40 @@ public sealed partial class OperatorController(
             : Ok(new ShreddedFileResponse { Name = name, Html = html });
     }
 
-    [HttpGet("operator/clients")]
-    [ProducesResponseType(typeof(IReadOnlyList<OperatorClient>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Clients(CancellationToken cancellationToken) =>
-        Ok(await reader.ListClientsAsync(cancellationToken));
+    [HttpGet("operator/apps")]
+    [ProducesResponseType(typeof(IReadOnlyList<OperatorApp>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Apps(CancellationToken cancellationToken) =>
+        Ok(await reader.ListAppsAsync(cancellationToken));
 
     /// <summary>
-    /// Changes a client's name, handle and sending domains. The body states all three as they
+    /// Changes an app's name, handle and sending domains. The body states all three as they
     /// are to be; a handle left out stays as it is.
     /// </summary>
     [FromTheWebApp]
-    [HttpPut("operator/clients/{handle}")]
-    [ProducesResponseType(typeof(OperatorClient), StatusCodes.Status200OK)]
-    public async Task<IActionResult> EditClient(
-        string handle, [FromBody] EditClientRequest request, CancellationToken cancellationToken)
+    [HttpPut("operator/apps/{handle}")]
+    [ProducesResponseType(typeof(OperatorApp), StatusCodes.Status200OK)]
+    public async Task<IActionResult> EditApp(
+        string handle, [FromBody] EditAppRequest request, CancellationToken cancellationToken)
     {
-        var client = (await reader.ListClientsAsync(cancellationToken))
+        var app = (await reader.ListAppsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == handle);
 
-        if (client is null)
-            return NoSuchClient();
+        if (app is null)
+            return NoSuchApp();
 
         var name = request.Name?.Trim() ?? string.Empty;
 
-        if (name.Length is 0 or > MaxClientName || name.Any(char.IsControl))
+        if (name.Length is 0 or > MaxAppName || name.Any(char.IsControl))
             return Invalid(
-                "The app needs a name.", $"Give it a name of at most {MaxClientName} characters.");
+                "The app needs a name.", $"Give it a name of at most {MaxAppName} characters.");
 
-        var newHandle = string.IsNullOrWhiteSpace(request.Handle) ? client.Handle : request.Handle.Trim();
+        var newHandle = string.IsNullOrWhiteSpace(request.Handle) ? app.Handle : request.Handle.Trim();
 
-        if (newHandle.Length > MaxClientHandle || !HandleShape().IsMatch(newHandle))
+        if (newHandle.Length > MaxAppHandle || !HandleShape().IsMatch(newHandle))
             return Invalid(
                 "That handle cannot be used.",
                 "A handle starts with a lowercase letter and holds lowercase letters, digits and "
-                + $"hyphens, at most {MaxClientHandle} characters.");
+                + $"hyphens, at most {MaxAppHandle} characters.");
 
         if (request.Domains is null)
             return Invalid(
@@ -371,10 +371,10 @@ public sealed partial class OperatorController(
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        var added = domains.Except(client.Domains).ToList();
-        var removed = client.Domains.Except(domains).ToList();
+        var added = domains.Except(app.Domains).ToList();
+        var removed = app.Domains.Except(domains).ToList();
 
-        // Only what is new is checked: a domain the client already has is not refused now.
+        // Only what is new is checked: a domain the app already has is not refused now.
         var malformed = added.FirstOrDefault(x => x.Length > MaxDomain || !DomainShape().IsMatch(x));
 
         if (malformed is not null)
@@ -383,44 +383,44 @@ public sealed partial class OperatorController(
                 $"'{malformed}' is not a domain name such as mg.example.org.");
 
         var outcome = await editor.EditAsync(
-            client.Handle,
-            new ClientEdit(newHandle, name, domains),
+            app.Handle,
+            new AppEdit(newHandle, name, domains),
             cancellationToken);
 
-        if (outcome == ClientEditOutcome.NotFound)
-            return NoSuchClient();
+        if (outcome == AppEditOutcome.NotFound)
+            return NoSuchApp();
 
-        if (outcome == ClientEditOutcome.HandleTaken)
+        if (outcome == AppEditOutcome.HandleTaken)
             return Refused("That handle is taken.", $"Another app is already called '{newHandle}'.");
 
         logger.LogInformation(
-            "Operator {Operator} edited client {Client}: name {OldName} to {Name}, handle to {Handle}, "
+            "Operator {Operator} edited app {App}: name {OldName} to {Name}, handle to {Handle}, "
             + "domains added [{Added}], removed [{Removed}]",
-            Email(), client.Handle, client.Name, name, newHandle,
+            Email(), app.Handle, app.Name, name, newHandle,
             string.Join(", ", added), string.Join(", ", removed));
 
-        var edited = (await reader.ListClientsAsync(cancellationToken))
+        var edited = (await reader.ListAppsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == newHandle);
 
-        return edited is null ? NoSuchClient() : Ok(edited);
+        return edited is null ? NoSuchApp() : Ok(edited);
     }
 
     /// <summary>
-    /// The tags of a client's mail that reach their recipient past the allow-list, one message to
-    /// a dispatch: configuration's, each default taken away, and each tag added.
+    /// The tags of an app's mail that reach their recipient past the allow-list, one message to
+    /// a mailout: configuration's, each default taken away, and each tag added.
     /// </summary>
-    [HttpGet("operator/clients/{handle}/always-deliver")]
-    [ProducesResponseType(typeof(ClientAlwaysDeliverResponse), StatusCodes.Status200OK)]
+    [HttpGet("operator/apps/{handle}/always-deliver")]
+    [ProducesResponseType(typeof(AppAlwaysDeliverResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> AlwaysDeliver(string handle, CancellationToken cancellationToken)
     {
-        var client = (await reader.ListClientsAsync(cancellationToken))
+        var app = (await reader.ListAppsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == handle);
 
-        return client is null ? NoSuchClient() : Ok(await DescribeAlwaysDeliver(client.Handle, cancellationToken));
+        return app is null ? NoSuchApp() : Ok(await DescribeAlwaysDeliver(app.Handle, cancellationToken));
     }
 
     /// <summary>
-    /// Makes these the tags of a client's mail that reach their recipient past the allow-list,
+    /// Makes these the tags of an app's mail that reach their recipient past the allow-list,
     /// from the worker's next pass. The body names every tag that is to apply: a default left
     /// out is taken away, and the defaults alone go back to configuration's rules.
     /// </summary>
@@ -429,16 +429,16 @@ public sealed partial class OperatorController(
     /// every change is logged as a warning.
     /// </remarks>
     [FromTheWebApp]
-    [HttpPut("operator/clients/{handle}/always-deliver")]
-    [ProducesResponseType(typeof(ClientAlwaysDeliverResponse), StatusCodes.Status200OK)]
+    [HttpPut("operator/apps/{handle}/always-deliver")]
+    [ProducesResponseType(typeof(AppAlwaysDeliverResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> SetAlwaysDeliver(
         string handle, [FromBody] SetAlwaysDeliverRequest request, CancellationToken cancellationToken)
     {
-        var client = (await reader.ListClientsAsync(cancellationToken))
+        var app = (await reader.ListAppsAsync(cancellationToken))
             .FirstOrDefault(x => x.Handle == handle);
 
-        if (client is null)
-            return NoSuchClient();
+        if (app is null)
+            return NoSuchApp();
 
         if (request.Tags is null)
             return Invalid("The tags are missing.", "Send every tag that is to be always delivered.");
@@ -455,31 +455,31 @@ public sealed partial class OperatorController(
                 "That tag cannot be used.",
                 $"A tag is the one the app puts on its mailout, on one line, at most {MaxTag} characters.");
 
-        var before = (await always.InForceAsync(client.Handle, cancellationToken)).Select(x => x.Tag).ToList();
+        var before = (await always.InForceAsync(app.Handle, cancellationToken)).Select(x => x.Tag).ToList();
 
-        if (!await always.SetAsync(client.Handle, tags, By(), Now(), cancellationToken))
-            return NoSuchClient();
+        if (!await always.SetAsync(app.Handle, tags, By(), Now(), cancellationToken))
+            return NoSuchApp();
 
-        var after = await DescribeAlwaysDeliver(client.Handle, cancellationToken);
+        var after = await DescribeAlwaysDeliver(app.Handle, cancellationToken);
         var now = after.Tags.Where(x => !x.IsRemoved).Select(x => x.Tag).ToList();
         var added = now.Except(before, StringComparer.OrdinalIgnoreCase).ToList();
         var removed = before.Except(now, StringComparer.OrdinalIgnoreCase).ToList();
 
         if (added.Count > 0 || removed.Count > 0)
             logger.LogWarning(
-                "Operator {Operator} changed the always-delivered tags of client {Client}: added [{Added}], "
+                "Operator {Operator} changed the always-delivered tags of app {App}: added [{Added}], "
                 + "removed [{Removed}]; mail reaches {Reach}",
-                Email(), client.Handle,
+                Email(), app.Handle,
                 string.Join(", ", added), string.Join(", ", removed), after.MailReaches);
 
         return Ok(after);
     }
 
-    private async Task<ClientAlwaysDeliverResponse> DescribeAlwaysDeliver(
+    private async Task<AppAlwaysDeliverResponse> DescribeAlwaysDeliver(
         string handle, CancellationToken cancellationToken) => new()
     {
         MailReaches = couriers.Reach((await active.ReadAsync(cancellationToken)).Active),
-        Tags = [.. await always.ForClientAsync(handle, cancellationToken)]
+        Tags = [.. await always.ForAppAsync(handle, cancellationToken)]
     };
 
     /// <summary>
@@ -611,57 +611,57 @@ public sealed partial class OperatorController(
         };
     }
 
-    /// <summary>Pauses a dispatch: nothing more of it is sent until it is released.</summary>
+    /// <summary>Pauses a mailout: nothing more of it is sent until it is released.</summary>
     [FromTheWebApp]
-    [HttpPost("operator/dispatches/{dispatchId:guid}/hold")]
-    [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Hold(Guid dispatchId, CancellationToken cancellationToken) =>
+    [HttpPost("operator/mailouts/{mailoutId:guid}/hold")]
+    [ProducesResponseType(typeof(OperatorMailout), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Hold(Guid mailoutId, CancellationToken cancellationToken) =>
         await Changed(
-            dispatchId, "held", await actions.HoldAsync(dispatchId, By(), Now(), cancellationToken));
+            mailoutId, "held", await actions.HoldAsync(mailoutId, By(), Now(), cancellationToken));
 
-    /// <summary>Lets a held dispatch carry on.</summary>
+    /// <summary>Lets a held mailout carry on.</summary>
     [FromTheWebApp]
-    [HttpPost("operator/dispatches/{dispatchId:guid}/release")]
-    [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Release(Guid dispatchId, CancellationToken cancellationToken)
+    [HttpPost("operator/mailouts/{mailoutId:guid}/release")]
+    [ProducesResponseType(typeof(OperatorMailout), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Release(Guid mailoutId, CancellationToken cancellationToken)
     {
-        var change = await actions.ReleaseAsync(dispatchId, cancellationToken);
+        var change = await actions.ReleaseAsync(mailoutId, cancellationToken);
 
         if (change.Outcome == ChangeOutcome.Changed)
         {
-            // A dispatch whose last deliveries finished while it was held has nothing left
+            // A mailout whose last deliveries finished while it was held has nothing left
             // for a worker to do, so no worker will ever mark it completed.
-            await queue.CompleteDispatchesAsync([dispatchId], Now(), cancellationToken);
+            await queue.CompleteMailoutsAsync([mailoutId], Now(), cancellationToken);
             signal.Notify();
         }
 
-        return await Changed(dispatchId, "released", change);
+        return await Changed(mailoutId, "released", change);
     }
 
     /// <summary>
-    /// Stops a dispatch. Deliveries still waiting are cancelled and will never be sent; the
+    /// Stops a mailout. Deliveries still waiting are cancelled and will never be sent; the
     /// counts in the answer say how many that was.
     /// </summary>
     [FromTheWebApp]
-    [HttpPost("operator/dispatches/{dispatchId:guid}/cancel")]
-    [ProducesResponseType(typeof(OperatorDispatch), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Cancel(Guid dispatchId, CancellationToken cancellationToken) =>
+    [HttpPost("operator/mailouts/{mailoutId:guid}/cancel")]
+    [ProducesResponseType(typeof(OperatorMailout), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Cancel(Guid mailoutId, CancellationToken cancellationToken) =>
         await Changed(
-            dispatchId, "cancelled", await actions.CancelAsync(dispatchId, By(), Now(), cancellationToken));
+            mailoutId, "cancelled", await actions.CancelAsync(mailoutId, By(), Now(), cancellationToken));
 
     /// <summary>
-    /// Sends again every delivery of a dispatch that failed or was rejected before the
+    /// Sends again every delivery of a mailout that failed or was rejected before the
     /// courier took it. Mail the courier accepted and later bounced is not included.
     /// </summary>
     [FromTheWebApp]
-    [HttpPost("operator/dispatches/{dispatchId:guid}/retry")]
+    [HttpPost("operator/mailouts/{mailoutId:guid}/retry")]
     [ProducesResponseType(typeof(RetryResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Retry(Guid dispatchId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Retry(Guid mailoutId, CancellationToken cancellationToken)
     {
-        var change = await actions.RetryAsync(dispatchId, Now(), cancellationToken);
+        var change = await actions.RetryAsync(mailoutId, Now(), cancellationToken);
 
         if (change.Outcome == ChangeOutcome.NotFound)
-            return NoSuchDispatch();
+            return NoSuchMailout();
 
         if (change.Outcome == ChangeOutcome.Refused)
             return Refused("The mailout cannot be sent again.", change.Reason);
@@ -669,15 +669,15 @@ public sealed partial class OperatorController(
         if (change.Retried > 0)
         {
             logger.LogInformation(
-                "Operator {Operator} retried {Count} deliveries of dispatch {DispatchId}",
-                Email(), change.Retried, dispatchId);
+                "Operator {Operator} retried {Count} deliveries of mailout {MailoutId}",
+                Email(), change.Retried, mailoutId);
             signal.Notify();
         }
 
         return Ok(new RetryResponse
         {
             Retried = change.Retried,
-            Dispatch = await reader.FindDispatchAsync(dispatchId, cancellationToken)
+            Mailout = await reader.FindMailoutAsync(mailoutId, cancellationToken)
         });
     }
 
@@ -689,9 +689,9 @@ public sealed partial class OperatorController(
     {
         var change = await actions.CancelDeliveryAsync(deliveryId, Now(), cancellationToken);
 
-        // If that was the last delivery still waiting, the dispatch is done.
+        // If that was the last delivery still waiting, the mailout is done.
         if (change.Outcome == ChangeOutcome.Changed)
-            await queue.CompleteDispatchesAsync([change.DispatchId!.Value], Now(), cancellationToken);
+            await queue.CompleteMailoutsAsync([change.MailoutId!.Value], Now(), cancellationToken);
 
         return Changed(deliveryId, "cancelled", change);
     }
@@ -713,19 +713,19 @@ public sealed partial class OperatorController(
         return Changed(deliveryId, "retried", change);
     }
 
-    private async Task<IActionResult> Changed(Guid dispatchId, string verb, DispatchChange change)
+    private async Task<IActionResult> Changed(Guid mailoutId, string verb, MailoutChange change)
     {
         if (change.Outcome == ChangeOutcome.NotFound)
-            return NoSuchDispatch();
+            return NoSuchMailout();
 
         if (change.Outcome == ChangeOutcome.Refused)
             return Refused("The mailout cannot be changed.", change.Reason);
 
         if (change.Outcome == ChangeOutcome.Changed)
             logger.LogInformation(
-                "Operator {Operator} {Verb} dispatch {DispatchId}", Email(), verb, dispatchId);
+                "Operator {Operator} {Verb} mailout {MailoutId}", Email(), verb, mailoutId);
 
-        return Ok(await reader.FindDispatchAsync(dispatchId, HttpContext.RequestAborted));
+        return Ok(await reader.FindMailoutAsync(mailoutId, HttpContext.RequestAborted));
     }
 
     private IActionResult Changed(Guid deliveryId, string verb, DeliveryChange change)
@@ -738,8 +738,8 @@ public sealed partial class OperatorController(
 
         if (change.Outcome == ChangeOutcome.Changed)
             logger.LogInformation(
-                "Operator {Operator} {Verb} delivery {DeliveryId} of dispatch {DispatchId}",
-                Email(), verb, deliveryId, change.DispatchId);
+                "Operator {Operator} {Verb} delivery {DeliveryId} of mailout {MailoutId}",
+                Email(), verb, deliveryId, change.MailoutId);
 
         return Ok(change.Delivery);
     }
@@ -766,11 +766,11 @@ public sealed partial class OperatorController(
         detail: detail,
         statusCode: StatusCodes.Status400BadRequest);
 
-    private ObjectResult NoSuchClient() => Problem(
+    private ObjectResult NoSuchApp() => Problem(
         title: "No such app",
         statusCode: StatusCodes.Status404NotFound);
 
-    private ObjectResult NoSuchDispatch() => Problem(
+    private ObjectResult NoSuchMailout() => Problem(
         title: "No such mailout",
         statusCode: StatusCodes.Status404NotFound);
 
@@ -787,19 +787,19 @@ public sealed class EventQueuePart
     public List<string> Values { get; set; } = [];
 }
 
-public sealed class EditClientRequest
+public sealed class EditAppRequest
 {
     public string? Name { get; set; }
 
-    /// <summary>The handle the client is to have. Left out, it keeps the one it has.</summary>
+    /// <summary>The handle the app is to have. Left out, it keeps the one it has.</summary>
     public string? Handle { get; set; }
 
-    /// <summary>Every sending domain the client is to have. One left out is taken away.</summary>
+    /// <summary>Every sending domain the app is to have. One left out is taken away.</summary>
     public List<string?>? Domains { get; set; }
 }
 
-/// <summary>A client's always-delivered tags, and whether they matter here.</summary>
-public sealed class ClientAlwaysDeliverResponse
+/// <summary>An app's always-delivered tags, and whether they matter here.</summary>
+public sealed class AppAlwaysDeliverResponse
 {
     /// <summary>
     /// Who this environment's mail reaches: <c>nobody</c>, <c>allowed</c> or <c>everyone</c>.
@@ -822,7 +822,7 @@ public sealed class RetryResponse
     /// <summary>How many deliveries were put back in the queue. Zero when none qualified.</summary>
     public int Retried { get; set; }
 
-    public OperatorDispatch? Dispatch { get; set; }
+    public OperatorMailout? Mailout { get; set; }
 }
 
 public sealed class ShreddedListResponse
@@ -867,8 +867,8 @@ public sealed class CouriersResponse
     public List<string> AllowedRecipients { get; set; } = [];
 
     /// <summary>
-    /// The clients' tags whose mail reaches its recipient past <see cref="AllowedRecipients"/>,
-    /// one message to a dispatch: configuration's, as operators changed them.
+    /// The apps' tags whose mail reaches its recipient past <see cref="AllowedRecipients"/>,
+    /// one message to a mailout: configuration's, as operators changed them.
     /// </summary>
     public List<AlwaysDeliverTag> AlwaysDeliver { get; set; } = [];
 

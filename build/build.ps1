@@ -272,7 +272,7 @@ function Publish-Release([string[]] $zipPaths) {
     }
     Write-Host "  -> $base is running $Version." -ForegroundColor Green
 
-    # Readiness is reported and not enforced: a full disk or an overdue dispatch is not something
+    # Readiness is reported and not enforced: a full disk or an overdue mailout is not something
     # a deploy caused or a rollback fixes, but whoever is deploying should see it.
     try {
         $ready = Invoke-WebRequest "$base/diagnostic/ready" -TimeoutSec 15 -SkipHttpErrorCheck

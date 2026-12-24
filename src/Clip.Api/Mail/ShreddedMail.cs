@@ -17,13 +17,13 @@ public sealed record ShreddedMessage
     public Guid? DeliveryId { get; init; }
 
     /// <summary>
-    /// The dispatch it belongs to. Not in the file, so whoever lists the messages looks it up.
+    /// The mailout it belongs to. Not in the file, so whoever lists the messages looks it up.
     /// Null for a courier test, and where Clip no longer has the delivery.
     /// </summary>
-    public Guid? DispatchId { get; init; }
+    public Guid? MailoutId { get; init; }
 
-    /// <summary>The handle of the client whose mail it is, found and null as the dispatch is.</summary>
-    public string? Client { get; init; }
+    /// <summary>The handle of the app whose mail it is, found and null as the mailout is.</summary>
+    public string? App { get; init; }
 
     public string? Domain { get; init; }
 

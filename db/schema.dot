@@ -11,22 +11,22 @@ digraph clip_work_schema {
     node [shape=box, style="filled,rounded", fillcolor="#f5f5f5", fontname="Helvetica", fontsize=11, color="#444444"];
     edge [fontname="Helvetica", fontsize=8, color="#555555", dir=both, arrowsize=0.9];
 
-    client;
-    client_always_deliver;
-    client_domain;
-    client_key;
+    app;
+    app_always_deliver;
+    app_domain;
+    app_key;
     delivery;
     delivery_event;
-    dispatch;
-    dispatch_attachment;
+    mailout;
+    mailout_attachment;
     migration;
     setting_override;
 
-    client_always_deliver -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
-    client_domain -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
-    client_key -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
-    delivery -> dispatch [arrowtail=crow, arrowhead=tee label="NO ACTION"];
+    app_always_deliver -> app [arrowtail=crow, arrowhead=tee label="NO ACTION"];
+    app_domain -> app [arrowtail=crow, arrowhead=tee label="NO ACTION"];
+    app_key -> app [arrowtail=crow, arrowhead=tee label="NO ACTION"];
+    delivery -> mailout [arrowtail=crow, arrowhead=tee label="NO ACTION"];
     delivery_event -> delivery [arrowtail=crow, arrowhead=tee label="NO ACTION"];
-    dispatch -> client [arrowtail=crow, arrowhead=tee label="NO ACTION"];
-    dispatch_attachment -> dispatch [arrowtail=crow, arrowhead=tee label="NO ACTION"];
+    mailout -> app [arrowtail=crow, arrowhead=tee label="NO ACTION"];
+    mailout_attachment -> mailout [arrowtail=crow, arrowhead=tee label="NO ACTION"];
 }

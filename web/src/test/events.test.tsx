@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventPage } from "@/routes/EventPage";
 import { EventsPage } from "@/routes/EventsPage";
-import type { Client, ReportedEvent, Session } from "@/lib/types";
+import type { App, ReportedEvent, Session } from "@/lib/types";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,7 +17,7 @@ describe("EventsPage", () => {
     environment: "Local",
   };
 
-  const clients: Partial<Client>[] = [{ handle: "mailer", name: "Mailer" }];
+  const apps: Partial<App>[] = [{ handle: "mailer", name: "Mailer" }];
 
   const bounced: ReportedEvent = {
     eventId: "11111111-1111-1111-1111-111111111111",
@@ -34,10 +34,10 @@ describe("EventsPage", () => {
     occurredAt: "2026-12-14T18:00:00Z",
     receivedAt: "2026-12-14T18:00:02Z",
     deliveryId: "22222222-2222-2222-2222-222222222222",
-    dispatchId: "33333333-3333-3333-3333-333333333333",
-    dispatchLabel: "December mailout",
-    clientHandle: "mailer",
-    clientName: "Mailer",
+    mailoutId: "33333333-3333-3333-3333-333333333333",
+    mailoutLabel: "December mailout",
+    appHandle: "mailer",
+    appName: "Mailer",
   };
 
   const stray: ReportedEvent = {
@@ -54,10 +54,10 @@ describe("EventsPage", () => {
     reason: null,
     code: null,
     deliveryId: null,
-    dispatchId: null,
-    dispatchLabel: null,
-    clientHandle: null,
-    clientName: null,
+    mailoutId: null,
+    mailoutLabel: null,
+    appHandle: null,
+    appName: null,
   };
 
   function json(body: unknown) {
@@ -71,7 +71,7 @@ describe("EventsPage", () => {
   function serve(
     items: ReportedEvent[],
     session: Session = operator,
-    served: Partial<Client>[] = clients,
+    served: Partial<App>[] = apps,
   ) {
     const asked: URLSearchParams[] = [];
     vi.stubGlobal(
@@ -79,7 +79,7 @@ describe("EventsPage", () => {
       vi.fn(async (input: string) => {
         const url = new URL(input, "http://clip.test");
         if (url.pathname === "/api/auth/session") return json(session);
-        if (url.pathname === "/api/operator/clients") return json(served);
+        if (url.pathname === "/api/operator/apps") return json(served);
         if (url.pathname === "/api/operator/events/queues")
           return json([
             { label: "Environment", values: ["dev", "prod"] },
@@ -158,7 +158,7 @@ describe("EventsPage", () => {
 
   it("asks for what the address filters by, and chips each filter", async () => {
     const asked = serve([]);
-    show("/events?type=failed&client=mailer&matched=false&search=reader");
+    show("/events?type=failed&app=mailer&matched=false&search=reader");
 
     expect(await screen.findByTitle("Remove filter: failed")).toBeInTheDocument();
     expect(await screen.findByTitle("Remove filter: Mailer")).toBeInTheDocument();
@@ -167,7 +167,7 @@ describe("EventsPage", () => {
     await waitFor(() => expect(listed(asked).length).toBeGreaterThan(0));
     const first = listed(asked).at(-1)!;
     expect(first.get("type")).toBe("failed");
-    expect(first.get("client")).toBe("mailer");
+    expect(first.get("app")).toBe("mailer");
     expect(first.get("matched")).toBe("false");
     expect(first.get("search")).toBe("reader");
 

@@ -67,7 +67,7 @@ public sealed class MailgunCourier : ICourier
         var url = $"{domain.BaseUrl.TrimEnd('/')}/{domain.Domain}/messages";
 
         // A file missing from disk is refused here, and for good: sending the message without
-        // it would deliver something the client did not write.
+        // it would deliver something the app did not write.
         var missing = message.Attachments.FirstOrDefault(x => !File.Exists(x.Path));
         if (missing is not null)
             return CourierResult.Refused($"The file '{missing.Name}' is no longer on disk.");

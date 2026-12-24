@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-using Clip.Api.Dispatches;
+using Clip.Api.Mailouts;
 
 namespace Clip.Api.Mail;
 
@@ -80,7 +80,7 @@ public enum EventRefusal
 /// </summary>
 /// <remarks>
 /// Every part of this is pure: text in, an event or a refusal out, no clock of its own and no
-/// database. The endpoint that uses it takes no client key, because the caller is Mailgun and
+/// database. The endpoint that uses it takes no app key, because the caller is Mailgun and
 /// has none. The signature is the credential.
 /// </remarks>
 public static class CourierEvents
@@ -108,7 +108,7 @@ public static class CourierEvents
         var expected = HMACSHA256.HashData(
             Encoding.UTF8.GetBytes(signingKey), Encoding.UTF8.GetBytes(timestamp + token));
 
-        // A signature that is not hex is a forgery or a broken client. Either way it fails
+        // A signature that is not hex is a forgery or a broken app. Either way it fails
         // here and does not throw.
         if (!TryHex(signature, out var offered)) return false;
 

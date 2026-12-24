@@ -6,16 +6,16 @@ using Npgsql;
 
 namespace Clip.Api.Operators;
 
-// What an operator sees. Unlike a client's view, these are not limited to one client, and
-// they name the client each dispatch belongs to.
+// What an operator sees. Unlike an app's view, these are not limited to one app, and
+// they name the app each mailout belongs to.
 
-public sealed class OperatorDispatch
+public sealed class OperatorMailout
 {
-    public Guid DispatchId { get; set; }
+    public Guid MailoutId { get; set; }
 
-    public string ClientHandle { get; set; } = string.Empty;
+    public string AppHandle { get; set; } = string.Empty;
 
-    public string ClientName { get; set; } = string.Empty;
+    public string AppName { get; set; } = string.Empty;
 
     public string? Label { get; set; }
 
@@ -61,11 +61,11 @@ public sealed class OperatorDispatch
     public string StatusCounts { get; set; } = "{}";
 }
 
-public sealed class OperatorDispatchPage
+public sealed class OperatorMailoutPage
 {
-    public List<OperatorDispatch> Items { get; set; } = [];
+    public List<OperatorMailout> Items { get; set; } = [];
 
-    /// <summary>How many dispatches match, across every page.</summary>
+    /// <summary>How many mailouts match, across every page.</summary>
     public int Total { get; set; }
 
     /// <summary>The 1-based page these are.</summary>
@@ -121,7 +121,7 @@ public sealed class OperatorDeliveryPage
 {
     public List<OperatorDelivery> Items { get; set; } = [];
 
-    /// <summary>How many of the dispatch's deliveries match, across every page.</summary>
+    /// <summary>How many of the mailout's deliveries match, across every page.</summary>
     public int Total { get; set; }
 
     /// <summary>The 1-based page these are.</summary>
@@ -191,14 +191,14 @@ public sealed class OperatorCourierEvent
     /// <summary>The delivery the event is about. Null when it matched none.</summary>
     public Guid? DeliveryId { get; set; }
 
-    public Guid? DispatchId { get; set; }
+    public Guid? MailoutId { get; set; }
 
-    /// <summary>The dispatch's label, or its subject when it has no label.</summary>
-    public string? DispatchLabel { get; set; }
+    /// <summary>The mailout's label, or its subject when it has no label.</summary>
+    public string? MailoutLabel { get; set; }
 
-    public string? ClientHandle { get; set; }
+    public string? AppHandle { get; set; }
 
-    public string? ClientName { get; set; }
+    public string? AppName { get; set; }
 
     /// <summary>
     /// What the courier sent, as JSON text. Only one event read on its own carries it, and not
@@ -230,7 +230,7 @@ public sealed class OperatorMessage
 {
     public Guid DeliveryId { get; set; }
 
-    public Guid DispatchId { get; set; }
+    public Guid MailoutId { get; set; }
 
     public string Status { get; set; } = string.Empty;
 
@@ -316,7 +316,7 @@ public sealed class EventQueueName
     public string? Rest { get; set; }
 }
 
-public sealed class OperatorClient
+public sealed class OperatorApp
 {
     public string Handle { get; set; } = string.Empty;
 
@@ -331,16 +331,16 @@ public sealed class OperatorClient
 
     public DateTime? LastUsedAt { get; set; }
 
-    public int Dispatches { get; set; }
+    public int Mailouts { get; set; }
 }
 
 /// <summary>
 /// The home page: what became of the mail submitted lately, and what is waiting right now.
 /// </summary>
 /// <remarks>
-/// Two kinds of number. The window counts belong to the dispatches submitted in the last
+/// Two kinds of number. The window counts belong to the mailouts submitted in the last
 /// <see cref="Days"/> days, whatever has happened to them since. The rest are true now, however
-/// old the dispatch they belong to.
+/// old the mailout they belong to.
 /// </remarks>
 public sealed class OperatorDashboard
 {
@@ -350,10 +350,10 @@ public sealed class OperatorDashboard
     /// <summary>How many days back the window reaches.</summary>
     public int Days { get; set; }
 
-    /// <summary>Dispatches submitted in the window.</summary>
-    public int Dispatches { get; set; }
+    /// <summary>Mailouts submitted in the window.</summary>
+    public int Mailouts { get; set; }
 
-    /// <summary>The messages in those dispatches: one per recipient.</summary>
+    /// <summary>The messages in those mailouts: one per recipient.</summary>
     public int Messages { get; set; }
 
     /// <summary>
@@ -361,14 +361,14 @@ public sealed class OperatorDashboard
     /// </summary>
     public Dictionary<string, int> Deliveries { get; set; } = [];
 
-    /// <summary>Dispatches an operator has paused, now.</summary>
+    /// <summary>Mailouts an operator has paused, now.</summary>
     public int Held { get; set; }
 
-    /// <summary>Dispatches a client opened and has not sealed, now. Nothing of them is sent.</summary>
+    /// <summary>Mailouts an app opened and has not sealed, now. Nothing of them is sent.</summary>
     public int Open { get; set; }
 
     /// <summary>
-    /// Messages of sealed, unpaused dispatches not yet handed to the courier, now. Messages
+    /// Messages of sealed, unpaused mailouts not yet handed to the courier, now. Messages
     /// scheduled for later count too.
     /// </summary>
     public int Waiting { get; set; }
@@ -382,18 +382,18 @@ public sealed class OperatorDashboard
     /// <summary>When a message was last handed to the courier, however long ago.</summary>
     public DateTime? LastSentAt { get; set; }
 
-    /// <summary>The clients that submitted mail in the window, most recent first.</summary>
-    public List<OperatorDashboardClient> Clients { get; set; } = [];
+    /// <summary>The apps that submitted mail in the window, most recent first.</summary>
+    public List<OperatorDashboardApp> Apps { get; set; } = [];
 }
 
-/// <summary>One client's share of the dashboard window.</summary>
-public sealed class OperatorDashboardClient
+/// <summary>One app's share of the dashboard window.</summary>
+public sealed class OperatorDashboardApp
 {
     public string Handle { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
 
-    public int Dispatches { get; set; }
+    public int Mailouts { get; set; }
 
     public int Messages { get; set; }
 
@@ -403,40 +403,40 @@ public sealed class OperatorDashboardClient
     public DateTime LastSubmittedAt { get; set; }
 }
 
-/// <summary>Whose mail a delivery is, and the dispatch it belongs to.</summary>
+/// <summary>Whose mail a delivery is, and the mailout it belongs to.</summary>
 public sealed class DeliverySource
 {
     public Guid DeliveryId { get; set; }
 
-    public Guid DispatchId { get; set; }
+    public Guid MailoutId { get; set; }
 
-    /// <summary>The client's handle as it is now.</summary>
-    public string Client { get; set; } = string.Empty;
+    /// <summary>The app's handle as it is now.</summary>
+    public string App { get; set; } = string.Empty;
 }
 
 public interface IOperatorReader
 {
-    /// <param name="state">Only dispatches in this state.</param>
-    /// <param name="client">Only this client's, by its handle.</param>
-    /// <param name="search">Text in the label, the subject or the dispatch id.</param>
+    /// <param name="state">Only mailouts in this state.</param>
+    /// <param name="app">Only this app's, by its handle.</param>
+    /// <param name="search">Text in the label, the subject or the mailout id.</param>
     /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
     /// <param name="pageSize">How many to a page.</param>
     /// <param name="ct">Cancels the read.</param>
-    Task<OperatorDispatchPage> ListDispatchesAsync(
-        string? state, string? client, string? search, int page, int pageSize,
+    Task<OperatorMailoutPage> ListMailoutsAsync(
+        string? state, string? app, string? search, int page, int pageSize,
         CancellationToken ct = default);
 
-    Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default);
+    Task<OperatorMailout?> FindMailoutAsync(Guid mailoutId, CancellationToken ct = default);
 
-    /// <summary>One page of a dispatch's deliveries, or null when there is no such dispatch.</summary>
-    /// <param name="dispatchId">The dispatch.</param>
+    /// <summary>One page of a mailout's deliveries, or null when there is no such mailout.</summary>
+    /// <param name="mailoutId">The mailout.</param>
     /// <param name="status">Only deliveries in this status.</param>
     /// <param name="address">Text in the recipient's address.</param>
     /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
     /// <param name="pageSize">How many to a page.</param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorDeliveryPage?> ListDeliveriesAsync(
-        Guid dispatchId, string? status, string? address, int page, int pageSize,
+        Guid mailoutId, string? status, string? address, int page, int pageSize,
         CancellationToken ct = default);
 
     /// <summary>What the courier reported about one delivery, newest first.</summary>
@@ -444,14 +444,14 @@ public interface IOperatorReader
 
     /// <summary>One page of what the couriers reported, newest first.</summary>
     /// <param name="type">Only events of this type.</param>
-    /// <param name="client">Only events about this client's mail, by its handle.</param>
+    /// <param name="app">Only events about this app's mail, by its handle.</param>
     /// <param name="search">Text in the recipient, the courier's message id, the domain or the reason.</param>
     /// <param name="matched">True for events about mail Clip sent, false for the rest, null for both.</param>
     /// <param name="page">1-based. A page past the last one comes back empty, with the total.</param>
     /// <param name="pageSize">How many to a page.</param>
     /// <param name="ct">Cancels the read.</param>
     Task<OperatorCourierEventPage> ListCourierEventsAsync(
-        string? type, string? client, string? search, bool? matched, int page,
+        string? type, string? app, string? search, bool? matched, int page,
         int pageSize, EventQueue? queue = null,
         CancellationToken ct = default);
 
@@ -467,13 +467,13 @@ public interface IOperatorReader
         Guid eventId, EventQueue? queue = null,
         CancellationToken ct = default);
 
-    /// <summary>Every client, by handle.</summary>
-    Task<IReadOnlyList<OperatorClient>> ListClientsAsync(CancellationToken ct = default);
+    /// <summary>Every app, by handle.</summary>
+    Task<IReadOnlyList<OperatorApp>> ListAppsAsync(CancellationToken ct = default);
 
     /// <summary>The message one delivery carries, or null when there is no such delivery.</summary>
     Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default);
 
-    /// <summary>The client and dispatch of each delivery Clip still has a record of.</summary>
+    /// <summary>The app and mailout of each delivery Clip still has a record of.</summary>
     Task<IReadOnlyList<DeliverySource>> FindSourcesAsync(
         IReadOnlyCollection<Guid> deliveryIds, CancellationToken ct = default);
 
@@ -486,76 +486,76 @@ public interface IOperatorReader
 
 public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReader
 {
-    private const string DispatchColumns = """
+    private const string MailoutColumns = """
         select
-            d.dispatch_id              as DispatchId,
-            c.client_handle            as ClientHandle,
-            c.client_name              as ClientName,
-            d.dispatch_label           as Label,
-            d.dispatch_subject         as Subject,
-            d.dispatch_state           as State,
-            d.dispatch_domain          as Domain,
-            d.dispatch_from_name       as FromName,
-            d.dispatch_from_address    as FromAddress,
-            d.dispatch_reply_to        as ReplyTo,
-            d.dispatch_tag             as Tag,
-            d.dispatch_send_at         as SendAt,
-            d.dispatch_delivery_count  as DeliveryCount,
-            d.dispatch_created_at      as CreatedAt,
-            d.dispatch_sealed_at       as SealedAt,
-            d.dispatch_completed_at    as CompletedAt,
-            d.dispatch_held_at         as HeldAt,
-            d.dispatch_held_by         as HeldBy,
-            d.dispatch_cancelled_at    as CancelledAt,
-            d.dispatch_cancelled_by    as CancelledBy,
-            d.dispatch_swept_at        as SweptAt,
+            m.mailout_id              as MailoutId,
+            a.app_handle            as AppHandle,
+            a.app_name              as AppName,
+            m.mailout_label           as Label,
+            m.mailout_subject         as Subject,
+            m.mailout_state           as State,
+            m.mailout_domain          as Domain,
+            m.mailout_from_name       as FromName,
+            m.mailout_from_address    as FromAddress,
+            m.mailout_reply_to        as ReplyTo,
+            m.mailout_tag             as Tag,
+            m.mailout_send_at         as SendAt,
+            m.mailout_delivery_count  as DeliveryCount,
+            m.mailout_created_at      as CreatedAt,
+            m.mailout_sealed_at       as SealedAt,
+            m.mailout_completed_at    as CompletedAt,
+            m.mailout_held_at         as HeldAt,
+            m.mailout_held_by         as HeldBy,
+            m.mailout_cancelled_at    as CancelledAt,
+            m.mailout_cancelled_by    as CancelledBy,
+            m.mailout_swept_at        as SweptAt,
             (
                 select coalesce(jsonb_object_agg(s.delivery_status, s.total), '{}')::text
                 from (
                     select delivery_status, count(*) as total
                     from public.delivery
-                    where dispatch_id = d.dispatch_id
+                    where mailout_id = m.mailout_id
                     group by delivery_status
                 ) s
             )                          as StatusCounts
-        from public.dispatch d
-        join public.client c on c.client_id = d.client_id
+        from public.mailout m
+        join public.app a on a.app_id = m.app_id
         """;
 
-    // The search reads the label, the subject and the dispatch id. A client names each dispatch
-    // with its own id, so a person arriving from the calling app with its id finds the dispatch.
-    private const string DispatchFilter = """
+    // The search reads the label, the subject and the mailout id. An app names each mailout
+    // with its own id, so a person arriving from the calling app with its id finds the mailout.
+    private const string MailoutFilter = """
 
-        where (@state::text is null or d.dispatch_state = @state)
-          and (@client::text is null or c.client_handle = @client)
+        where (@state::text is null or m.mailout_state = @state)
+          and (@app::text is null or a.app_handle = @app)
           and (@search::text is null
-               or d.dispatch_label ilike @search
-               or d.dispatch_subject ilike @search
-               or d.dispatch_id::text ilike @search)
+               or m.mailout_label ilike @search
+               or m.mailout_subject ilike @search
+               or m.mailout_id::text ilike @search)
         """;
 
-    // Newest first, a numbered page at a time. The id breaks ties between dispatches created in
+    // Newest first, a numbered page at a time. The id breaks ties between mailouts created in
     // the same instant, so the order is total and no row falls between two pages.
-    private const string ListDispatchesSql = DispatchColumns + DispatchFilter + """
+    private const string ListMailoutsSql = MailoutColumns + MailoutFilter + """
 
-        order by d.dispatch_created_at desc, d.dispatch_id desc
+        order by m.mailout_created_at desc, m.mailout_id desc
         limit @take offset @skip;
         """;
 
     // A query of its own rather than a window count on the page: a window count would make the
-    // list work out every matching dispatch's delivery tally, not only the page's.
-    private const string CountDispatchesSql = """
+    // list work out every matching mailout's delivery tally, not only the page's.
+    private const string CountMailoutsSql = """
         select count(*)::int
-        from public.dispatch d
-        join public.client c on c.client_id = d.client_id
-        """ + DispatchFilter + ";";
+        from public.mailout m
+        join public.app a on a.app_id = m.app_id
+        """ + MailoutFilter + ";";
 
-    private const string FindDispatchSql = DispatchColumns + """
+    private const string FindMailoutSql = MailoutColumns + """
 
-        where d.dispatch_id = @dispatchId;
+        where m.mailout_id = @mailoutId;
         """;
 
-    // In the order the client submitted them, a numbered page at a time. The number is unique, so
+    // In the order the app submitted them, a numbered page at a time. The number is unique, so
     // the order is total and no row falls between two pages.
     private const string ListDeliveriesSql = """
         select
@@ -583,7 +583,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
     private const string DeliveryFilter = """
 
-        where dispatch_id = @dispatchId
+        where mailout_id = @mailoutId
           and (@status::text is null or delivery_status = @status)
           and (@address::text is null or delivery_address ilike @address)
         """;
@@ -608,151 +608,151 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         limit 200;
         """;
 
-    // A delivery carries its own wording only when it differs from the dispatch's.
+    // A delivery carries its own wording only when it differs from the mailout's.
     private const string FindSourcesSql = """
         select
             v.delivery_id   as DeliveryId,
-            v.dispatch_id   as DispatchId,
-            c.client_handle as Client
+            v.mailout_id   as MailoutId,
+            a.app_handle as App
         from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
-        join public.client c on c.client_id = d.client_id
+        join public.mailout m on m.mailout_id = v.mailout_id
+        join public.app a on a.app_id = m.app_id
         where v.delivery_id = any(@deliveryIds);
         """;
 
     private const string FindMessageSql = """
         select
             v.delivery_id                                   as DeliveryId,
-            d.dispatch_id                                   as DispatchId,
+            m.mailout_id                                   as MailoutId,
             v.delivery_status                               as Status,
-            d.dispatch_from_name                            as FromName,
-            d.dispatch_from_address                         as FromAddress,
-            d.dispatch_reply_to                             as ReplyTo,
+            m.mailout_from_name                            as FromName,
+            m.mailout_from_address                         as FromAddress,
+            m.mailout_reply_to                             as ReplyTo,
             v.delivery_name                                 as ToName,
             v.delivery_address                              as ToAddress,
             v.delivery_cc                                   as Cc,
             v.delivery_bcc                                  as Bcc,
-            coalesce(v.delivery_subject, d.dispatch_subject) as Subject,
-            coalesce(v.delivery_html, d.dispatch_html)       as Html,
-            coalesce(v.delivery_text, d.dispatch_text)       as Text,
-            d.dispatch_swept_at                             as SweptAt
+            coalesce(v.delivery_subject, m.mailout_subject) as Subject,
+            coalesce(v.delivery_html, m.mailout_html)       as Html,
+            coalesce(v.delivery_text, m.mailout_text)       as Text,
+            m.mailout_swept_at                             as SweptAt
         from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
+        join public.mailout m on m.mailout_id = v.mailout_id
         where v.delivery_id = @deliveryId;
         """;
 
-    private const string ListClientsSql = """
+    private const string ListAppsSql = """
         select
-            c.client_handle      as Handle,
-            c.client_name        as Name,
-            c.client_is_enabled  as IsEnabled,
+            a.app_handle      as Handle,
+            a.app_name        as Name,
+            a.app_is_enabled  as IsEnabled,
             array(
-                select client_domain_name from public.client_domain
-                where client_id = c.client_id
-                order by client_domain_name
+                select app_domain_name from public.app_domain
+                where app_id = a.app_id
+                order by app_domain_name
             )                    as Domains,
             (
-                select count(*)::int from public.client_key
-                where client_id = c.client_id and client_key_revoked_at is null
+                select count(*)::int from public.app_key
+                where app_id = a.app_id and app_key_revoked_at is null
             )                    as ActiveKeys,
             (
-                select max(client_key_last_used_at) from public.client_key
-                where client_id = c.client_id
+                select max(app_key_last_used_at) from public.app_key
+                where app_id = a.app_id
             )                    as LastUsedAt,
             (
-                select count(*)::int from public.dispatch
-                where client_id = c.client_id
-            )                    as Dispatches
-        from public.client c
-        order by c.client_handle;
+                select count(*)::int from public.mailout
+                where app_id = a.app_id
+            )                    as Mailouts
+        from public.app a
+        order by a.app_handle;
         """;
 
     // Three statements, read in one snapshot. The first is true now, whatever the window. The
-    // other two count the dispatches submitted in the window and their messages, by client.
+    // other two count the mailouts submitted in the window and their messages, by app.
     private const string DashboardSql = """
         select
             (
                 select count(*)::int
-                from public.dispatch d
-                where d.dispatch_state = 'held'
+                from public.mailout m
+                where m.mailout_state = 'held'
             ) as Held,
             (
                 select count(*)::int
-                from public.dispatch d
-                where d.dispatch_state = 'open'
+                from public.mailout m
+                where m.mailout_state = 'open'
             ) as Open,
             (
                 select count(*)::int
                 from public.delivery v
-                join public.dispatch d on d.dispatch_id = v.dispatch_id
-                where d.dispatch_state = 'ready'
+                join public.mailout m on m.mailout_id = v.mailout_id
+                where m.mailout_state = 'ready'
                   and v.delivery_status in ('pending', 'sending')
             ) as Waiting,
             (
                 select min(v.delivery_next_attempt_at)
                 from public.delivery v
-                join public.dispatch d on d.dispatch_id = v.dispatch_id
-                where d.dispatch_state = 'ready'
+                join public.mailout m on m.mailout_id = v.mailout_id
+                where m.mailout_state = 'ready'
                   and v.delivery_status = 'pending'
                   and v.delivery_next_attempt_at <= @now
             ) as OldestDueAt,
             (
                 select max(v.delivery_sent_at)
                 from public.delivery v
-                join public.dispatch d on d.dispatch_id = v.dispatch_id
+                join public.mailout m on m.mailout_id = v.mailout_id
             ) as LastSentAt;
 
         select
-            c.client_handle               as Handle,
-            c.client_name                 as Name,
-            count(*)::int                 as Dispatches,
-            max(d.dispatch_created_at)    as LastSubmittedAt
-        from public.dispatch d
-        join public.client c on c.client_id = d.client_id
-        where d.dispatch_created_at >= @since
-        group by c.client_handle, c.client_name
-        order by max(d.dispatch_created_at) desc, c.client_handle;
+            a.app_handle               as Handle,
+            a.app_name                 as Name,
+            count(*)::int                 as Mailouts,
+            max(m.mailout_created_at)    as LastSubmittedAt
+        from public.mailout m
+        join public.app a on a.app_id = m.app_id
+        where m.mailout_created_at >= @since
+        group by a.app_handle, a.app_name
+        order by max(m.mailout_created_at) desc, a.app_handle;
 
         select
-            c.client_handle      as Handle,
+            a.app_handle      as Handle,
             v.delivery_status    as Status,
             count(*)::int        as Total
         from public.delivery v
-        join public.dispatch d on d.dispatch_id = v.dispatch_id
-        join public.client c on c.client_id = d.client_id
-        where d.dispatch_created_at >= @since
-        group by c.client_handle, v.delivery_status;
+        join public.mailout m on m.mailout_id = v.mailout_id
+        join public.app a on a.app_id = m.app_id
+        where m.mailout_created_at >= @since
+        group by a.app_handle, v.delivery_status;
         """;
 
-    public async Task<OperatorDispatchPage> ListDispatchesAsync(
-        string? state, string? client, string? search, int page, int pageSize,
+    public async Task<OperatorMailoutPage> ListMailoutsAsync(
+        string? state, string? app, string? search, int page, int pageSize,
         CancellationToken ct = default)
     {
         var filter = new
         {
             state = Blank(state),
-            client = Blank(client),
+            app = Blank(app),
             search = Contains(search)
         };
 
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
         var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            CountDispatchesSql, filter, cancellationToken: ct));
+            CountMailoutsSql, filter, cancellationToken: ct));
 
-        var rows = await connection.QueryAsync<OperatorDispatch>(new CommandDefinition(
-            ListDispatchesSql,
+        var rows = await connection.QueryAsync<OperatorMailout>(new CommandDefinition(
+            ListMailoutsSql,
             new
             {
                 filter.state,
-                filter.client,
+                filter.app,
                 filter.search,
                 skip = (page - 1) * pageSize,
                 take = pageSize
             },
             cancellationToken: ct));
 
-        return new OperatorDispatchPage
+        return new OperatorMailoutPage
         {
             Items = [.. rows.Select(Counted)],
             Total = total,
@@ -761,30 +761,30 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         };
     }
 
-    public async Task<OperatorDispatch?> FindDispatchAsync(Guid dispatchId, CancellationToken ct = default)
+    public async Task<OperatorMailout?> FindMailoutAsync(Guid mailoutId, CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
-        var row = await connection.QuerySingleOrDefaultAsync<OperatorDispatch>(new CommandDefinition(
-            FindDispatchSql, new { dispatchId }, cancellationToken: ct));
+        var row = await connection.QuerySingleOrDefaultAsync<OperatorMailout>(new CommandDefinition(
+            FindMailoutSql, new { mailoutId }, cancellationToken: ct));
 
         return row is null ? null : Counted(row);
     }
 
     public async Task<OperatorDeliveryPage?> ListDeliveriesAsync(
-        Guid dispatchId, string? status, string? address, int page, int pageSize,
+        Guid mailoutId, string? status, string? address, int page, int pageSize,
         CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
         var exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
-            "select exists (select 1 from public.dispatch where dispatch_id = @dispatchId);",
-            new { dispatchId }, cancellationToken: ct));
+            "select exists (select 1 from public.mailout where mailout_id = @mailoutId);",
+            new { mailoutId }, cancellationToken: ct));
 
         if (!exists)
             return null;
 
-        var filter = new { dispatchId, status = Blank(status), address = Contains(address) };
+        var filter = new { mailoutId, status = Blank(status), address = Contains(address) };
 
         var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             CountDeliveriesSql, filter, cancellationToken: ct));
@@ -793,7 +793,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             ListDeliveriesSql,
             new
             {
-                filter.dispatchId,
+                filter.mailoutId,
                 filter.status,
                 filter.address,
                 skip = (page - 1) * pageSize,
@@ -835,20 +835,20 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             e.delivery_event_occurred_at         as OccurredAt,
             e.delivery_event_received_at         as ReceivedAt,
             e.delivery_id                        as DeliveryId,
-            d.dispatch_id                        as DispatchId,
-            coalesce(d.dispatch_label, d.dispatch_subject) as DispatchLabel,
-            c.client_handle                      as ClientHandle,
-            c.client_name                        as ClientName
+            m.mailout_id                        as MailoutId,
+            coalesce(m.mailout_label, m.mailout_subject) as MailoutLabel,
+            a.app_handle                      as AppHandle,
+            a.app_name                        as AppName
         """;
 
-    // An event that matched no delivery has no dispatch and no client, so the joins are outer
-    // ones, and naming a client leaves those events out.
+    // An event that matched no delivery has no mailout and no app, so the joins are outer
+    // ones, and naming an app leaves those events out.
     private const string CourierEventSource = """
 
         from public.delivery_event e
         left join public.delivery v on v.delivery_id = e.delivery_id
-        left join public.dispatch d on d.dispatch_id = v.dispatch_id
-        left join public.client c on c.client_id = d.client_id
+        left join public.mailout m on m.mailout_id = v.mailout_id
+        left join public.app a on a.app_id = m.app_id
         """;
 
     // A queue's name in its two parts: what comes before the separator, and the rest. A name
@@ -863,7 +863,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
     private const string CourierEventFilter = """
 
         where (@type::text is null or e.delivery_event_type = @type)
-          and (@client::text is null or c.client_handle = @client)
+          and (@app::text is null or a.app_handle = @app)
           and (@matched::boolean is null or (e.delivery_id is not null) = @matched)
           and (@queueFirst::text is null or
         """ + " " + QueueFirst + """
@@ -905,7 +905,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         """;
 
     public async Task<OperatorCourierEventPage> ListCourierEventsAsync(
-        string? type, string? client, string? search, bool? matched, int page,
+        string? type, string? app, string? search, bool? matched, int page,
         int pageSize, EventQueue? queue = null,
         CancellationToken ct = default)
     {
@@ -916,7 +916,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             queueFirst = Blank(queue?.First),
             queueRest = Blank(queue?.Rest),
             type = Blank(type)?.ToLowerInvariant(),
-            client = Blank(client),
+            app = Blank(app),
             matched,
             search = Contains(search)
         };
@@ -935,7 +935,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
                 filter.queueFirst,
                 filter.queueRest,
                 filter.type,
-                filter.client,
+                filter.app,
                 filter.matched,
                 filter.search,
                 skip = (page - 1) * pageSize,
@@ -990,12 +990,12 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             cancellationToken: ct))).AsList();
     }
 
-    public async Task<IReadOnlyList<OperatorClient>> ListClientsAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<OperatorApp>> ListAppsAsync(CancellationToken ct = default)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
-        return (await connection.QueryAsync<OperatorClient>(new CommandDefinition(
-            ListClientsSql, cancellationToken: ct))).AsList();
+        return (await connection.QueryAsync<OperatorApp>(new CommandDefinition(
+            ListAppsSql, cancellationToken: ct))).AsList();
     }
 
     public async Task<OperatorMessage?> FindMessageAsync(Guid deliveryId, CancellationToken ct = default)
@@ -1023,8 +1023,8 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
-        // One snapshot for all three statements. Without it, a dispatch submitted between the
-        // second and the third would have messages counted for a client the second never listed.
+        // One snapshot for all three statements. Without it, a mailout submitted between the
+        // second and the third would have messages counted for an app the second never listed.
         await using var transaction = await connection.BeginTransactionAsync(
             System.Data.IsolationLevel.RepeatableRead, ct);
 
@@ -1035,17 +1035,17 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
             cancellationToken: ct));
 
         var dashboard = await grid.ReadSingleAsync<OperatorDashboard>();
-        var clients = (await grid.ReadAsync<OperatorDashboardClient>()).AsList();
+        var apps = (await grid.ReadAsync<OperatorDashboardApp>()).AsList();
         var statuses = await grid.ReadAsync<DashboardStatusRow>();
 
-        var byHandle = clients.ToDictionary(x => x.Handle);
+        var byHandle = apps.ToDictionary(x => x.Handle);
 
         foreach (var row in statuses)
         {
-            var client = byHandle[row.Handle];
+            var app = byHandle[row.Handle];
 
-            client.Deliveries[row.Status] = row.Total;
-            client.Messages += row.Total;
+            app.Deliveries[row.Status] = row.Total;
+            app.Messages += row.Total;
 
             dashboard.Deliveries[row.Status] =
                 dashboard.Deliveries.GetValueOrDefault(row.Status) + row.Total;
@@ -1054,8 +1054,8 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
 
         dashboard.AsOf = now;
         dashboard.Days = days;
-        dashboard.Dispatches = clients.Sum(x => x.Dispatches);
-        dashboard.Clients = clients;
+        dashboard.Mailouts = apps.Sum(x => x.Mailouts);
+        dashboard.Apps = apps;
 
         return dashboard;
     }
@@ -1069,7 +1069,7 @@ public sealed class OperatorReader(NpgsqlDataSource dataSource) : IOperatorReade
         public int Total { get; set; }
     }
 
-    private static OperatorDispatch Counted(OperatorDispatch row)
+    private static OperatorMailout Counted(OperatorMailout row)
     {
         row.Deliveries = JsonSerializer.Deserialize<Dictionary<string, int>>(row.StatusCounts) ?? [];
         return row;

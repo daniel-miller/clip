@@ -3,7 +3,7 @@ namespace Clip.Api.Mail;
 /// <summary>One message to one recipient, complete and on its way out.</summary>
 /// <remarks>
 /// The sender travels with the message. Clip serves several applications and several sending
-/// domains, so who a message is from is a fact about the dispatch and not about the courier.
+/// domains, so who a message is from is a fact about the mailout and not about the courier.
 /// </remarks>
 public sealed record CourierMessage
 {
@@ -40,14 +40,14 @@ public sealed record CourierMessage
     /// <summary>What the X-Priority header says. Null sends no such header.</summary>
     public string? Priority { get; init; }
 
-    /// <summary>The handle of the client whose mail this is. Null for a courier test.</summary>
-    public string? Client { get; init; }
+    /// <summary>The handle of the app whose mail this is. Null for a courier test.</summary>
+    public string? App { get; init; }
 
     /// <summary>
-    /// How many messages the dispatch holds, this one included. Zero for a courier test, which
-    /// belongs to no dispatch.
+    /// How many messages the mailout holds, this one included. Zero for a courier test, which
+    /// belongs to no mailout.
     /// </summary>
-    public int DispatchSize { get; init; }
+    public int MailoutSize { get; init; }
 
     /// <summary>
     /// Why the message is being shredded, when something other than the shredder decided it.
@@ -60,7 +60,7 @@ public sealed record CourierMessage
     /// </summary>
     public IReadOnlyDictionary<string, string> Variables { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>Files sent with the message. The same files go with every delivery of a dispatch.</summary>
+    /// <summary>Files sent with the message. The same files go with every delivery of a mailout.</summary>
     public IReadOnlyList<CourierAttachment> Attachments { get; init; } = [];
 
     /// <summary>
@@ -170,7 +170,7 @@ public interface ICourier
     /// Whether mail actually leaves the building.
     /// </summary>
     /// <remarks>
-    /// A courier that does not send is different from a dispatch that was never due. The
+    /// A courier that does not send is different from a mailout that was never due. The
     /// delivery records which it was, so a tester can see that the whole path ran and that
     /// nothing reached a real mailbox.
     /// </remarks>

@@ -1,10 +1,10 @@
 import { formatDuration } from "./dates";
-import type { Dashboard, DeliveryStatus, Dispatch, DispatchState } from "./types";
+import type { Dashboard, DeliveryStatus, Mailout, MailoutState } from "./types";
 
 export type Tone = "default" | "secondary" | "outline" | "success" | "warning" | "destructive";
 
-/** What each dispatch state means, in the words an operator would use. */
-export const stateText: Record<DispatchState, { label: string; tone: Tone; meaning: string }> = {
+/** What each mailout state means, in the words an operator would use. */
+export const stateText: Record<MailoutState, { label: string; tone: Tone; meaning: string }> = {
   open: {
     label: "Open",
     tone: "outline",
@@ -74,11 +74,11 @@ export function plural(n: number, one: string, many: string): string {
 }
 
 /**
- * Whether anything of this dispatch can still be sent, which is what sending again needs: a
- * dispatch that was sealed and not cancelled, with its message bodies still kept.
+ * Whether anything of this mailout can still be sent, which is what sending again needs: a
+ * mailout that was sealed and not cancelled, with its message bodies still kept.
  */
-export function canSend(dispatch: Pick<Dispatch, "state" | "sweptAt">): boolean {
-  return dispatch.state !== "open" && dispatch.state !== "cancelled" && dispatch.sweptAt === null;
+export function canSend(mailout: Pick<Mailout, "state" | "sweptAt">): boolean {
+  return mailout.state !== "open" && mailout.state !== "cancelled" && mailout.sweptAt === null;
 }
 
 /**

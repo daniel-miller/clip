@@ -8,7 +8,7 @@ public static class MailAddresses
     /// <remarks>
     /// Not a validator. The courier has the final say on what is deliverable; this only keeps
     /// out what is plainly not a single address - a blank, a list, a display name with angle
-    /// brackets - so those are refused when a dispatch is submitted and not one recipient at a
+    /// brackets - so those are refused when a mailout is submitted and not one recipient at a
     /// time when it is sent.
     /// </remarks>
     public static bool LooksLikeOne(string? value) =>

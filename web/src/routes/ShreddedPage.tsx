@@ -28,7 +28,7 @@ import { cn } from "@/lib/cn";
 import { PAGE_SIZE } from "@/lib/controls";
 import { formatAbsolute } from "@/lib/dates";
 import { SHREDDED_REASONS, shreddedLabel } from "@/lib/reasons";
-import { byDispatch, countDispatches, pick, recipients, type ShreddedPeriod } from "@/lib/shredded";
+import { byMailout, countMailouts, pick, recipients, type ShreddedPeriod } from "@/lib/shredded";
 import { plural } from "@/lib/status";
 import type { EventQueuePart, ShreddedList, ShreddedMessage } from "@/lib/types";
 
@@ -53,7 +53,7 @@ function reasonsOf(messages: ShreddedMessage[]): ShreddedMessage[] {
   return messages.filter((m, i) => messages.findIndex((x) => x.reason === m.reason) === i);
 }
 
-/** A row of the list: one message, or every message of a dispatch under its newest. */
+/** A row of the list: one message, or every message of a mailout under its newest. */
 function ShreddedRow({
   messages,
   expanded,
@@ -64,7 +64,7 @@ function ShreddedRow({
   messages: ShreddedMessage[];
   expanded?: boolean;
   onToggle?: () => void;
-  /** One of the messages under its dispatch's row. */
+  /** One of the messages under its mailout's row. */
   nested?: boolean;
   onOpen: (message: ShreddedMessage) => void;
 }) {
@@ -112,9 +112,7 @@ function ShreddedRow({
           <div className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{first.tag}</div>
         )}
         <div className="text-muted-foreground mt-0.5 truncate text-xs md:hidden">
-          {[first.client, ...reasons.map((m) => shreddedLabel(m.reason))]
-            .filter(Boolean)
-            .join(", ")}
+          {[first.app, ...reasons.map((m) => shreddedLabel(m.reason))].filter(Boolean).join(", ")}
         </div>
       </div>
       <div className="flex min-w-0 items-center gap-1.5" title={everyone.join(", ")}>
@@ -126,12 +124,12 @@ function ShreddedRow({
         )}
       </div>
       <div className="truncate">
-        {first.client ? (
+        {first.app ? (
           <Link
-            to={`/apps/${encodeURIComponent(first.client)}`}
+            to={`/apps/${encodeURIComponent(first.app)}`}
             className="text-link text-sm-minus font-mono hover:underline"
           >
-            {first.client}
+            {first.app}
           </Link>
         ) : (
           <span className="text-muted-foreground">Not known</span>
@@ -160,7 +158,7 @@ export function ShreddedPage() {
   const app = params.get("app") ?? "";
   const period = PERIODS.find((p) => p.value === params.get("period"))?.value ?? "all";
   const settled = useDebouncedValue(search.trim(), 150);
-  // Looking for a recipient is about messages, and a closed dispatch would hide the one found.
+  // Looking for a recipient is about messages, and a closed mailout would hide the one found.
   const flat = Boolean(search.trim()) || params.get("view") === "messages";
 
   const [open, setOpen] = useState<ShreddedMessage | null>(null);
@@ -207,8 +205,8 @@ export function ShreddedPage() {
   const picking = Boolean(settled || reason || app || period !== "all");
   const filtering = picking || Boolean(queue1 || queue2);
   const items = picking ? pick(all, { search: settled, reason, app, period }, new Date()) : all;
-  const rows = flat ? items.map((m) => [m]) : byDispatch(items);
-  const apps = [...new Set([...all.flatMap((m) => m.client ?? []), ...(app ? [app] : [])])].sort();
+  const rows = flat ? items.map((m) => [m]) : byMailout(items);
+  const apps = [...new Set([...all.flatMap((m) => m.app ?? []), ...(app ? [app] : [])])].sort();
 
   const total = rows.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -217,14 +215,14 @@ export function ShreddedPage() {
   const start = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
   const end = Math.min(current * PAGE_SIZE, total);
 
-  const dispatches = countDispatches(items);
+  const mailouts = countMailouts(items);
   const messages = plural(items.length, "message", "messages");
   const counted = flat
     ? picking
       ? `${items.length.toLocaleString()} of ${plural(all.length, "message", "messages")}`
       : messages
     : [
-        ...(dispatches > 0 ? [plural(dispatches, "mailout", "mailouts")] : []),
+        ...(mailouts > 0 ? [plural(mailouts, "mailout", "mailouts")] : []),
         picking ? `${messages} of ${all.length.toLocaleString()}` : messages,
       ].join(", ");
 
@@ -260,10 +258,10 @@ export function ShreddedPage() {
   const clearAll = () =>
     update({ queue1: "", queue2: "", search: "", reason: "", app: "", period: "" });
 
-  const toggle = (dispatchId: string) =>
+  const toggle = (mailoutId: string) =>
     setExpanded((before) => {
       const next = new Set(before);
-      if (!next.delete(dispatchId)) next.add(dispatchId);
+      if (!next.delete(mailoutId)) next.add(mailoutId);
       return next;
     });
 
@@ -345,13 +343,13 @@ export function ShreddedPage() {
               label="Show"
               segments={[
                 {
-                  value: "dispatches",
+                  value: "mailouts",
                   label: "By mailout",
                   unavailable: search.trim() ? "A search shows each message it finds" : undefined,
                 },
                 { value: "messages", label: "Each message" },
               ]}
-              value={flat ? "messages" : "dispatches"}
+              value={flat ? "messages" : "mailouts"}
               onChange={(value) => update({ view: value === "messages" ? value : "" })}
             />
           </div>
@@ -384,17 +382,17 @@ export function ShreddedPage() {
             <GridHeader columns={COLUMNS} />
             <GridBody>
               {rows.slice(start - 1, end).flatMap((group) => {
-                const dispatchId = group[0].dispatchId;
-                if (group.length === 1 || !dispatchId)
+                const mailoutId = group[0].mailoutId;
+                if (group.length === 1 || !mailoutId)
                   return [<ShreddedRow key={group[0].name} messages={group} onOpen={setOpen} />];
 
-                const isOpen = expanded.has(dispatchId);
+                const isOpen = expanded.has(mailoutId);
                 return [
                   <ShreddedRow
-                    key={dispatchId}
+                    key={mailoutId}
                     messages={group}
                     expanded={isOpen}
-                    onToggle={() => toggle(dispatchId)}
+                    onToggle={() => toggle(mailoutId)}
                     onOpen={setOpen}
                   />,
                   ...(isOpen
@@ -427,7 +425,7 @@ export function ShreddedPage() {
 
       <ShreddedSheet
         message={open}
-        siblings={open?.dispatchId ? all.filter((m) => m.dispatchId === open.dispatchId) : []}
+        siblings={open?.mailoutId ? all.filter((m) => m.mailoutId === open.mailoutId) : []}
         onOpen={setOpen}
         onClose={() => setOpen(null)}
       />

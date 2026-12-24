@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Mail;
 
 using Microsoft.AspNetCore.Mvc;
@@ -111,7 +111,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
     }
 
     [Fact]
-    public async Task A_domain_the_client_was_not_granted_is_forbidden()
+    public async Task A_domain_the_app_was_not_granted_is_forbidden()
     {
         var response = await Post("mailgun", new { domain = "acmemail.example", to = "me@example.org" });
 
@@ -178,7 +178,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         _factory
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
-                services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(TestClients.Mailer()));
+                services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(TestApps.Mailer()));
 
                 services.AddSingleton(new CourierSettings
                 {
@@ -199,7 +199,7 @@ public sealed class CourierTestEndpointTests : IClassFixture<ClipApiFactory>, ID
         {
             Content = JsonContent.Create(body)
         };
-        request.Headers.Authorization = TestClients.Bearer();
+        request.Headers.Authorization = TestApps.Bearer();
 
         return Client(allowed).SendAsync(request);
     }

@@ -1,4 +1,4 @@
-using Clip.Cli.Clients;
+using Clip.Cli.Apps;
 using Clip.Cli.Migrations;
 
 using Spectre.Console.Cli;
@@ -18,25 +18,25 @@ public class Program
             config.AddCommand<MigrateCommand>("migrate")
                 .WithDescription("Apply pending database migrations from db/migrations/");
 
-            config.AddBranch("client", client =>
+            config.AddBranch("app", apps =>
             {
-                client.SetDescription("Manage the applications allowed to send through Clip");
+                apps.SetDescription("Manage the applications allowed to send through Clip");
 
-                client.AddCommand<AddClientCommand>("add")
+                apps.AddCommand<AddAppCommand>("add")
                     .WithDescription("Register a calling application")
-                    .WithExample(new[] { "client", "add", "mailer", "--name", "Example Mailer" });
+                    .WithExample(new[] { "app", "add", "mailer", "--name", "Example Mailer" });
 
-                client.AddCommand<AddKeyCommand>("add-key")
-                    .WithDescription("Issue a key for a client. The key is shown once")
-                    .WithExample(new[] { "client", "add-key", "mailer", "--label", "web-01" });
+                apps.AddCommand<AddKeyCommand>("add-key")
+                    .WithDescription("Issue a key for an app. The key is shown once")
+                    .WithExample(new[] { "app", "add-key", "mailer", "--label", "web-01" });
 
-                client.AddCommand<RevokeKeyCommand>("revoke-key")
+                apps.AddCommand<RevokeKeyCommand>("revoke-key")
                     .WithDescription("Revoke a key by its prefix")
-                    .WithExample(new[] { "client", "revoke-key", "0a1b2c3d4e5f" });
+                    .WithExample(new[] { "app", "revoke-key", "0a1b2c3d4e5f" });
 
-                client.AddCommand<AddDomainCommand>("add-domain")
-                    .WithDescription("Allow a client to send from a domain")
-                    .WithExample(new[] { "client", "add-domain", "mailer", "mg.example.org" });
+                apps.AddCommand<AddDomainCommand>("add-domain")
+                    .WithDescription("Allow an app to send from a domain")
+                    .WithExample(new[] { "app", "add-domain", "mailer", "mg.example.org" });
             });
         });
 

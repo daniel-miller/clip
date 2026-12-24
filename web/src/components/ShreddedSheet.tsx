@@ -20,7 +20,7 @@ function Unknown({ children }: { children: React.ReactNode }) {
   return <span className="text-muted-foreground">{children}</span>;
 }
 
-/** One shredded message in a side panel, and the way through the rest of its dispatch. */
+/** One shredded message in a side panel, and the way through the rest of its mailout. */
 export function ShreddedSheet({
   message,
   siblings,
@@ -28,7 +28,7 @@ export function ShreddedSheet({
   onClose,
 }: {
   message: ShreddedMessage | null;
-  /** The messages of its dispatch in the order they are listed, this one among them. */
+  /** The messages of its mailout in the order they are listed, this one among them. */
   siblings: ShreddedMessage[];
   onOpen: (message: ShreddedMessage) => void;
   onClose: () => void;
@@ -92,12 +92,12 @@ export function ShreddedSheet({
               </Fact>
               <Fact label="From">{message.from ?? <Unknown>Not known</Unknown>}</Fact>
               <Fact label="App">
-                {message.client ? (
+                {message.app ? (
                   <Link
-                    to={`/apps/${encodeURIComponent(message.client)}`}
+                    to={`/apps/${encodeURIComponent(message.app)}`}
                     className="text-link font-mono hover:underline"
                   >
-                    {message.client}
+                    {message.app}
                   </Link>
                 ) : (
                   <Unknown>Not known</Unknown>
@@ -108,13 +108,13 @@ export function ShreddedSheet({
                   <span className="font-mono">{message.tag}</span>
                 </Fact>
               )}
-              {message.dispatchId && (
+              {message.mailoutId && (
                 <Fact label="Mailout">
                   <Link
-                    to={`/mailouts/${message.dispatchId}`}
+                    to={`/mailouts/${message.mailoutId}`}
                     className="text-link font-mono hover:underline"
                   >
-                    {message.dispatchId}
+                    {message.mailoutId}
                   </Link>
                 </Fact>
               )}

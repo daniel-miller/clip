@@ -1,6 +1,6 @@
 using Clip.Api.Attachments;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 namespace Clip.Api.Delivering;
 
@@ -61,18 +61,18 @@ public sealed class DeliveryPump(
             async (delivery, _) => await SendAsync(courier, delivery));
 
 
-        var dispatches = claimed.Select(x => x.DispatchId).Distinct().ToArray();
-        var completed = await queue.CompleteDispatchesAsync(dispatches, Now());
+        var mailouts = claimed.Select(x => x.MailoutId).Distinct().ToArray();
+        var completed = await queue.CompleteMailoutsAsync(mailouts, Now());
 
         logger.LogInformation(
-            "Sent a batch of {Count} through {Courier}; {Completed} dispatch(es) completed.",
+            "Sent a batch of {Count} through {Courier}; {Completed} mailout(es) completed.",
             claimed.Count, courier.Name, completed);
 
         return claimed.Count;
     }
 
     /// <summary>
-    /// Sends the deliveries of one dispatch that were stored already claimed by
+    /// Sends the deliveries of one mailout that were stored already claimed by
     /// <paramref name="claimedBy"/>: the immediate lane, run by the request that submitted it.
     /// </summary>
     /// <remarks>
@@ -80,9 +80,9 @@ public sealed class DeliveryPump(
     /// is put back as pending, due now, for the worker to send. A delivery already with the
     /// courier is always seen through.
     /// </remarks>
-    public async Task SendClaimedAsync(Guid dispatchId, string claimedBy, CancellationToken stopping = default)
+    public async Task SendClaimedAsync(Guid mailoutId, string claimedBy, CancellationToken stopping = default)
     {
-        var claimed = await queue.TakeClaimedAsync(dispatchId, claimedBy, stopping);
+        var claimed = await queue.TakeClaimedAsync(mailoutId, claimedBy, stopping);
         if (claimed.Count == 0)
             return;
 
@@ -99,13 +99,13 @@ public sealed class DeliveryPump(
                     Interlocked.Increment(ref handedOver);
             });
 
-        await queue.CompleteDispatchesAsync([dispatchId], Now());
+        await queue.CompleteMailoutsAsync([mailoutId], Now());
 
         if (handedOver > 0)
             logger.LogWarning(
-                "Dispatch {DispatchId} ran out of time in its request: {Sent} sent through "
+                "Mailout {MailoutId} ran out of time in its request: {Sent} sent through "
                 + "{Courier}, {HandedOver} left for the worker.",
-                dispatchId, claimed.Count - handedOver, courier.Name, handedOver);
+                mailoutId, claimed.Count - handedOver, courier.Name, handedOver);
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class DeliveryPump(
     }
 
     /// <summary>
-    /// Cancels dispatches that were opened and never sealed.
+    /// Cancels mailouts that were opened and never sealed.
     /// </summary>
     public async Task<int> AbandonOpenAsync(CancellationToken stopping = default)
     {
@@ -137,15 +137,15 @@ public sealed class DeliveryPump(
 
         if (abandoned > 0)
             logger.LogWarning(
-                "Cancelled {Count} dispatch(es) left open for more than {Minutes} minutes without "
+                "Cancelled {Count} mailout(es) left open for more than {Minutes} minutes without "
                 + "being sealed. Nothing of them was sent.", abandoned, settings.OpenMinutes);
 
         return abandoned;
     }
 
     /// <summary>
-    /// Removes the bodies and files of dispatches that finished more than
-    /// <c>RetainDays</c> ago. Returns how many dispatches were swept.
+    /// Removes the bodies and files of mailouts that finished more than
+    /// <c>RetainDays</c> ago. Returns how many mailouts were swept.
     /// </summary>
     public async Task<int> SweepAsync(CancellationToken stopping = default)
     {
@@ -155,23 +155,23 @@ public sealed class DeliveryPump(
         var now = Now();
         var swept = await queue.SweepAsync(now.AddDays(-settings.RetainDays), now, limit: 20, stopping);
 
-        foreach (var dispatchId in swept)
+        foreach (var mailoutId in swept)
         {
             try
             {
-                files.DeleteFor(dispatchId);
+                files.DeleteFor(mailoutId);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The records are gone and the dispatch is stamped, so this folder is now an
+                // The records are gone and the mailout is stamped, so this folder is now an
                 // orphan. It is named here because nothing will come back for it.
-                logger.LogWarning(ex, "Could not delete the files of swept dispatch {DispatchId}.", dispatchId);
+                logger.LogWarning(ex, "Could not delete the files of swept mailout {MailoutId}.", mailoutId);
             }
         }
 
         if (swept.Count > 0)
             logger.LogInformation(
-                "Removed the bodies and files of {Count} dispatch(es) finished more than {Days} days ago.",
+                "Removed the bodies and files of {Count} mailout(es) finished more than {Days} days ago.",
                 swept.Count, settings.RetainDays);
 
         return swept.Count;

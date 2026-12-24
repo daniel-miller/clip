@@ -118,15 +118,15 @@ export function EventPage() {
             { label: "Recipient", value: e.recipient ?? <Absent>none</Absent> },
             {
               label: "Mailout",
-              value: e.dispatchId ? (
-                <Link to={`/mailouts/${e.dispatchId}`} className="text-link hover:underline">
-                  {e.dispatchLabel ?? e.dispatchId}
+              value: e.mailoutId ? (
+                <Link to={`/mailouts/${e.mailoutId}`} className="text-link hover:underline">
+                  {e.mailoutLabel ?? e.mailoutId}
                 </Link>
               ) : (
                 <Absent>none</Absent>
               ),
             },
-            { label: "App", value: e.clientName ?? <Absent>none</Absent> },
+            { label: "App", value: e.appName ?? <Absent>none</Absent> },
           ]}
           note={
             e.deliveryId
@@ -186,7 +186,7 @@ export function EventPage() {
         ids={[
           { label: "Event", value: e.eventId },
           ...(e.deliveryId ? [{ label: "Delivery", value: e.deliveryId }] : []),
-          ...(e.dispatchId ? [{ label: "Mailout", value: e.dispatchId }] : []),
+          ...(e.mailoutId ? [{ label: "Mailout", value: e.mailoutId }] : []),
           ...(e.courierMessageId ? [{ label: "Courier message", value: e.courierMessageId }] : []),
         ]}
       />

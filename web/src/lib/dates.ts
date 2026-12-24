@@ -6,7 +6,7 @@ function pad(n: number): string {
  * Today as yyyy-mm-dd, in the reader's own timezone.
  *
  * For seeding a date input, which only accepts that spelling. Local rather than UTC on purpose: an
- * operator in Edmonton preparing a dispatch at six in the evening means today, and toISOString
+ * operator in Edmonton preparing a mailout at six in the evening means today, and toISOString
  * would hand them tomorrow.
  */
 export function today(): string {

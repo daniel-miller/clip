@@ -42,166 +42,166 @@ SET row_security = off;
 SET default_table_access_method = heap;
 
 --
--- Name: client; Type: TABLE; Schema: public; Owner: -
+-- Name: app; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.client (
-    client_id uuid DEFAULT gen_random_uuid() NOT NULL,
-    client_handle character varying(100) NOT NULL,
-    client_name character varying(100) NOT NULL,
-    client_is_enabled boolean DEFAULT true NOT NULL,
-    client_created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_client_handle CHECK (((client_handle)::text ~ '^[a-z][a-z0-9-]*$'::text))
+CREATE TABLE public.app (
+    app_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    app_handle character varying(100) NOT NULL,
+    app_name character varying(100) NOT NULL,
+    app_is_enabled boolean DEFAULT true NOT NULL,
+    app_created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_app_handle CHECK (((app_handle)::text ~ '^[a-z][a-z0-9-]*$'::text))
 );
 
 
 --
--- Name: TABLE client; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE app; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.client IS 'An application allowed to hand dispatches to Clip. One row per calling application.';
-
-
---
--- Name: COLUMN client.client_handle; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client.client_handle IS 'The name used in configuration, key prefixes and the operator UI. Lowercase letters, digits and hyphens.';
+COMMENT ON TABLE public.app IS 'An application allowed to hand mailouts to Clip. One row per calling application.';
 
 
 --
--- Name: COLUMN client.client_is_enabled; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN app.app_handle; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.client.client_is_enabled IS 'False refuses every request from the client without deleting its history.';
+COMMENT ON COLUMN public.app.app_handle IS 'The name used in configuration, key prefixes and the operator UI. Lowercase letters, digits and hyphens.';
 
 
 --
--- Name: client_always_deliver; Type: TABLE; Schema: public; Owner: -
+-- Name: COLUMN app.app_is_enabled; Type: COMMENT; Schema: public; Owner: -
 --
 
-CREATE TABLE public.client_always_deliver (
-    client_id uuid NOT NULL,
-    client_always_deliver_tag character varying(128) NOT NULL,
-    client_always_deliver_is_added boolean NOT NULL,
-    client_always_deliver_changed_by character varying(254) NOT NULL,
-    client_always_deliver_changed_at timestamp with time zone NOT NULL,
-    CONSTRAINT ck_client_always_deliver_tag CHECK ((((client_always_deliver_tag)::text = btrim((client_always_deliver_tag)::text)) AND ((client_always_deliver_tag)::text <> ''::text)))
+COMMENT ON COLUMN public.app.app_is_enabled IS 'False refuses every request from the app without deleting its history.';
+
+
+--
+-- Name: app_always_deliver; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_always_deliver (
+    app_id uuid NOT NULL,
+    app_always_deliver_tag character varying(128) NOT NULL,
+    app_always_deliver_is_added boolean NOT NULL,
+    app_always_deliver_changed_by character varying(254) NOT NULL,
+    app_always_deliver_changed_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_app_always_deliver_tag CHECK ((((app_always_deliver_tag)::text = btrim((app_always_deliver_tag)::text)) AND ((app_always_deliver_tag)::text <> ''::text)))
 );
 
 
 --
--- Name: TABLE client_always_deliver; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE app_always_deliver; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.client_always_deliver IS 'A change made in the web app to the tags of a client''s mail that reach their recipient past the allow-list, one message to a dispatch. Configuration''s Clip:Couriers:AlwaysDeliver rules are the defaults; no row means they stand.';
-
-
---
--- Name: COLUMN client_always_deliver.client_always_deliver_tag; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client_always_deliver.client_always_deliver_tag IS 'The tag the client puts on the dispatch, as it was written when the change was made. Matched without regard to case.';
+COMMENT ON TABLE public.app_always_deliver IS 'A change made in the web app to the tags of an app''s mail that reach their recipient past the allow-list, one message to a mailout. Configuration''s Clip:Couriers:AlwaysDeliver rules are the defaults; no row means they stand.';
 
 
 --
--- Name: COLUMN client_always_deliver.client_always_deliver_is_added; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN app_always_deliver.app_always_deliver_tag; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.client_always_deliver.client_always_deliver_is_added IS 'True when the tag is added to the client''s rules. False when it is one of configuration''s, taken away from this client.';
-
-
---
--- Name: COLUMN client_always_deliver.client_always_deliver_changed_by; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client_always_deliver.client_always_deliver_changed_by IS 'Who made the change, as operator/address.';
+COMMENT ON COLUMN public.app_always_deliver.app_always_deliver_tag IS 'The tag the app puts on the mailout, as it was written when the change was made. Matched without regard to case.';
 
 
 --
--- Name: client_domain; Type: TABLE; Schema: public; Owner: -
+-- Name: COLUMN app_always_deliver.app_always_deliver_is_added; Type: COMMENT; Schema: public; Owner: -
 --
 
-CREATE TABLE public.client_domain (
-    client_id uuid NOT NULL,
-    client_domain_name character varying(253) NOT NULL,
-    client_domain_created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_client_domain_name CHECK ((((client_domain_name)::text = lower((client_domain_name)::text)) AND ((client_domain_name)::text ~ '^[a-z0-9.-]+$'::text)))
+COMMENT ON COLUMN public.app_always_deliver.app_always_deliver_is_added IS 'True when the tag is added to the app''s rules. False when it is one of configuration''s, taken away from this app.';
+
+
+--
+-- Name: COLUMN app_always_deliver.app_always_deliver_changed_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.app_always_deliver.app_always_deliver_changed_by IS 'Who made the change, as operator/address.';
+
+
+--
+-- Name: app_domain; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_domain (
+    app_id uuid NOT NULL,
+    app_domain_name character varying(253) NOT NULL,
+    app_domain_created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_app_domain_name CHECK ((((app_domain_name)::text = lower((app_domain_name)::text)) AND ((app_domain_name)::text ~ '^[a-z0-9.-]+$'::text)))
 );
 
 
 --
--- Name: TABLE client_domain; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE app_domain; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.client_domain IS 'The sending domains a client may use. One row per client and domain.';
-
-
---
--- Name: COLUMN client_domain.client_domain_name; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client_domain.client_domain_name IS 'The domain as Mailgun knows it, lowercase, for example mg.example.org.';
+COMMENT ON TABLE public.app_domain IS 'The sending domains an app may use. One row per app and domain.';
 
 
 --
--- Name: client_key; Type: TABLE; Schema: public; Owner: -
+-- Name: COLUMN app_domain.app_domain_name; Type: COMMENT; Schema: public; Owner: -
 --
 
-CREATE TABLE public.client_key (
-    client_key_id uuid DEFAULT gen_random_uuid() NOT NULL,
-    client_id uuid NOT NULL,
-    client_key_prefix character varying(12) NOT NULL,
-    client_key_hash bytea NOT NULL,
-    client_key_label character varying(100),
-    client_key_created_at timestamp with time zone DEFAULT now() NOT NULL,
-    client_key_last_used_at timestamp with time zone,
-    client_key_revoked_at timestamp with time zone,
-    CONSTRAINT ck_client_key_hash CHECK ((octet_length(client_key_hash) = 32)),
-    CONSTRAINT ck_client_key_prefix CHECK (((client_key_prefix)::text ~ '^[0-9a-f]{12}$'::text))
+COMMENT ON COLUMN public.app_domain.app_domain_name IS 'The domain as Mailgun knows it, lowercase, for example mg.example.org.';
+
+
+--
+-- Name: app_key; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_key (
+    app_key_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    app_id uuid NOT NULL,
+    app_key_prefix character varying(12) NOT NULL,
+    app_key_hash bytea NOT NULL,
+    app_key_label character varying(100),
+    app_key_created_at timestamp with time zone DEFAULT now() NOT NULL,
+    app_key_last_used_at timestamp with time zone,
+    app_key_revoked_at timestamp with time zone,
+    CONSTRAINT ck_app_key_hash CHECK ((octet_length(app_key_hash) = 32)),
+    CONSTRAINT ck_app_key_prefix CHECK (((app_key_prefix)::text ~ '^[0-9a-f]{12}$'::text))
 );
 
 
 --
--- Name: TABLE client_key; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE app_key; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.client_key IS 'A credential a client presents as a bearer token. Several may be live for one client, so a key can be rotated without an outage.';
-
-
---
--- Name: COLUMN client_key.client_key_prefix; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client_key.client_key_prefix IS 'The public part of the key, 12 hex characters. Safe to show in logs and the operator UI; it identifies the key without being able to authenticate as it.';
+COMMENT ON TABLE public.app_key IS 'A credential an app presents as a bearer token. Several may be live for one app, so a key can be rotated without an outage.';
 
 
 --
--- Name: COLUMN client_key.client_key_hash; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN app_key.app_key_prefix; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.client_key.client_key_hash IS 'SHA-256 of the secret part. The secret itself is shown once, when the key is issued, and is stored nowhere.';
-
-
---
--- Name: COLUMN client_key.client_key_label; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.client_key.client_key_label IS 'What the key is for, in the issuer''s words: the server or deployment that holds it.';
+COMMENT ON COLUMN public.app_key.app_key_prefix IS 'The public part of the key, 12 hex characters. Safe to show in logs and the operator UI; it identifies the key without being able to authenticate as it.';
 
 
 --
--- Name: COLUMN client_key.client_key_last_used_at; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN app_key.app_key_hash; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.client_key.client_key_last_used_at IS 'Refreshed at most once a minute, so it says whether a key is still in use without a write on every request.';
+COMMENT ON COLUMN public.app_key.app_key_hash IS 'SHA-256 of the secret part. The secret itself is shown once, when the key is issued, and is stored nowhere.';
 
 
 --
--- Name: COLUMN client_key.client_key_revoked_at; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN app_key.app_key_label; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.client_key.client_key_revoked_at IS 'Set when the key is revoked. A revoked key is refused and never reinstated.';
+COMMENT ON COLUMN public.app_key.app_key_label IS 'What the key is for, in the issuer''s words: the server or deployment that holds it.';
+
+
+--
+-- Name: COLUMN app_key.app_key_last_used_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.app_key.app_key_last_used_at IS 'Refreshed at most once a minute, so it says whether a key is still in use without a write on every request.';
+
+
+--
+-- Name: COLUMN app_key.app_key_revoked_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.app_key.app_key_revoked_at IS 'Set when the key is revoked. A revoked key is refused and never reinstated.';
 
 
 --
@@ -211,7 +211,7 @@ COMMENT ON COLUMN public.client_key.client_key_revoked_at IS 'Set when the key i
 CREATE TABLE public.delivery (
     delivery_id uuid NOT NULL,
     delivery_number bigint NOT NULL,
-    dispatch_id uuid NOT NULL,
+    mailout_id uuid NOT NULL,
     delivery_address character varying(254) NOT NULL,
     delivery_name character varying(200),
     delivery_cc text[] DEFAULT '{}'::text[] NOT NULL,
@@ -243,21 +243,21 @@ CREATE TABLE public.delivery (
 -- Name: TABLE delivery; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.delivery IS 'One dispatch''s message for one recipient, and what became of it.';
+COMMENT ON TABLE public.delivery IS 'One mailout''s message for one recipient, and what became of it.';
 
 
 --
 -- Name: COLUMN delivery.delivery_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.delivery.delivery_id IS 'The client''s own id for the recipient. No two deliveries share one, in a dispatch or across dispatches, because the courier quotes it back as clip-delivery-id in every event.';
+COMMENT ON COLUMN public.delivery.delivery_id IS 'The app''s own id for the recipient. No two deliveries share one, in a mailout or across mailouts, because the courier quotes it back as clip-delivery-id in every event.';
 
 
 --
 -- Name: COLUMN delivery.delivery_number; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.delivery.delivery_number IS 'Counts up as deliveries are stored, so a dispatch''s recipients keep the order the client submitted them in. The id cannot do this, because it is the client''s own and carries no order. It is the cursor for paging and carries no other meaning.';
+COMMENT ON COLUMN public.delivery.delivery_number IS 'Counts up as deliveries are stored, so a mailout''s recipients keep the order the app submitted them in. The id cannot do this, because it is the app''s own and carries no order. It is the cursor for paging and carries no other meaning.';
 
 
 --
@@ -271,7 +271,7 @@ COMMENT ON COLUMN public.delivery.delivery_name IS 'The recipient''s display nam
 -- Name: COLUMN delivery.delivery_subject; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.delivery.delivery_subject IS 'This recipient''s own subject. Null means the dispatch''s. The same holds for html and text.';
+COMMENT ON COLUMN public.delivery.delivery_subject IS 'This recipient''s own subject. Null means the mailout''s. The same holds for html and text.';
 
 
 --
@@ -348,7 +348,7 @@ COMMENT ON COLUMN public.delivery.delivery_settled_at IS 'When the courier says 
 -- Name: COLUMN delivery.delivery_is_past_allow_list; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.delivery.delivery_is_past_allow_list IS 'True when the message reached a recipient who is not on the deployment''s allow-list, because Clip:Couriers:AlwaysDeliver names the client and tag of its dispatch.';
+COMMENT ON COLUMN public.delivery.delivery_is_past_allow_list IS 'True when the message reached a recipient who is not on the deployment''s allow-list, because Clip:Couriers:AlwaysDeliver names the app and tag of its mailout.';
 
 
 --
@@ -362,7 +362,7 @@ COMMENT ON COLUMN public.delivery.delivery_reason IS 'Why the message was sent o
 -- Name: COLUMN delivery.delivery_reason_detail; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.delivery.delivery_reason_detail IS 'What the reason turned on. The allow-list entry for allowed-recipient, the tag for always-delivered and not-allowed, the number of messages in the dispatch for not-alone.';
+COMMENT ON COLUMN public.delivery.delivery_reason_detail IS 'What the reason turned on. The allow-list entry for allowed-recipient, the tag for always-delivered and not-allowed, the number of messages in the mailout for not-alone.';
 
 
 --
@@ -498,7 +498,7 @@ COMMENT ON COLUMN public.delivery_event.delivery_event_token IS 'The single-use 
 -- Name: COLUMN delivery_event.delivery_event_payload; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.delivery_event.delivery_event_payload IS 'Everything the courier sent, as it arrived. Removed with the message bodies when the dispatch is swept; the columns beside it stay.';
+COMMENT ON COLUMN public.delivery_event.delivery_event_payload IS 'Everything the courier sent, as it arrived. Removed with the message bodies when the mailout is swept; the columns beside it stay.';
 
 
 --
@@ -523,229 +523,229 @@ COMMENT ON COLUMN public.delivery_event.delivery_event_credential IS 'The courie
 
 
 --
--- Name: dispatch; Type: TABLE; Schema: public; Owner: -
+-- Name: mailout; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.dispatch (
-    dispatch_id uuid NOT NULL,
-    client_id uuid NOT NULL,
-    dispatch_request_hash bytea NOT NULL,
-    dispatch_label character varying(200),
-    dispatch_domain character varying(253) NOT NULL,
-    dispatch_from_name character varying(200),
-    dispatch_from_address character varying(254) NOT NULL,
-    dispatch_reply_to character varying(254),
-    dispatch_sender_address character varying(254),
-    dispatch_tag character varying(128),
-    dispatch_variables jsonb DEFAULT '{}'::jsonb NOT NULL,
-    dispatch_subject character varying(998),
-    dispatch_html text,
-    dispatch_text text,
-    dispatch_send_at timestamp with time zone,
-    dispatch_state character varying(20) NOT NULL,
-    dispatch_delivery_count integer NOT NULL,
-    dispatch_created_at timestamp with time zone DEFAULT now() NOT NULL,
-    dispatch_sealed_at timestamp with time zone,
-    dispatch_completed_at timestamp with time zone,
-    dispatch_held_at timestamp with time zone,
-    dispatch_held_by character varying(254),
-    dispatch_cancelled_at timestamp with time zone,
-    dispatch_cancelled_by character varying(254),
-    dispatch_swept_at timestamp with time zone,
-    dispatch_priority character varying(20),
-    CONSTRAINT ck_dispatch_delivery_count CHECK ((dispatch_delivery_count >= 0)),
-    CONSTRAINT ck_dispatch_request_hash CHECK ((octet_length(dispatch_request_hash) = 32)),
-    CONSTRAINT ck_dispatch_state CHECK (((dispatch_state)::text = ANY ((ARRAY['open'::character varying, 'ready'::character varying, 'held'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])))
+CREATE TABLE public.mailout (
+    mailout_id uuid NOT NULL,
+    app_id uuid NOT NULL,
+    mailout_request_hash bytea NOT NULL,
+    mailout_label character varying(200),
+    mailout_domain character varying(253) NOT NULL,
+    mailout_from_name character varying(200),
+    mailout_from_address character varying(254) NOT NULL,
+    mailout_reply_to character varying(254),
+    mailout_sender_address character varying(254),
+    mailout_tag character varying(128),
+    mailout_variables jsonb DEFAULT '{}'::jsonb NOT NULL,
+    mailout_subject character varying(998),
+    mailout_html text,
+    mailout_text text,
+    mailout_send_at timestamp with time zone,
+    mailout_state character varying(20) NOT NULL,
+    mailout_delivery_count integer NOT NULL,
+    mailout_created_at timestamp with time zone DEFAULT now() NOT NULL,
+    mailout_sealed_at timestamp with time zone,
+    mailout_completed_at timestamp with time zone,
+    mailout_held_at timestamp with time zone,
+    mailout_held_by character varying(254),
+    mailout_cancelled_at timestamp with time zone,
+    mailout_cancelled_by character varying(254),
+    mailout_swept_at timestamp with time zone,
+    mailout_priority character varying(20),
+    CONSTRAINT ck_mailout_delivery_count CHECK ((mailout_delivery_count >= 0)),
+    CONSTRAINT ck_mailout_request_hash CHECK ((octet_length(mailout_request_hash) = 32)),
+    CONSTRAINT ck_mailout_state CHECK (((mailout_state)::text = ANY ((ARRAY['open'::character varying, 'ready'::character varying, 'held'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])))
 );
 
 
 --
--- Name: TABLE dispatch; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE mailout; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.dispatch IS 'One message going to many recipients, handed to Clip whole by a client.';
-
-
---
--- Name: COLUMN dispatch.dispatch_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_id IS 'The client''s own id for the dispatch, for example the id of a mailout in the calling app. Submitting the same id again returns the existing dispatch instead of creating a second one.';
+COMMENT ON TABLE public.mailout IS 'One message going to many recipients, handed to Clip whole by an app.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_request_hash; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_request_hash IS 'SHA-256 of the submitted content in a fixed order. A repeat of the id with a different hash is a different dispatch claiming the same id, and is refused.';
-
-
---
--- Name: COLUMN dispatch.dispatch_label; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_label IS 'What a person would call it, for example the mailout''s name. Shown to operators; never sent.';
+COMMENT ON COLUMN public.mailout.mailout_id IS 'The app''s own id for the mailout, for example the id of a mailout in the calling app. Submitting the same id again returns the existing mailout instead of creating a second one.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_domain; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_request_hash; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_domain IS 'The sending domain, which decides whose courier credentials carry the mail.';
-
-
---
--- Name: COLUMN dispatch.dispatch_sender_address; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_sender_address IS 'The Sender header, when the mailbox that sends differs from the author in From.';
+COMMENT ON COLUMN public.mailout.mailout_request_hash IS 'SHA-256 of the submitted content in a fixed order. A repeat of the id with a different hash is a different mailout claiming the same id, and is refused.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_variables; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_label; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_variables IS 'The client''s own name-value pairs, passed to the courier with every message and quoted back in every delivery event.';
-
-
---
--- Name: COLUMN dispatch.dispatch_subject; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_subject IS 'The subject every delivery uses unless it carries its own. The same holds for html and text.';
+COMMENT ON COLUMN public.mailout.mailout_label IS 'What a person would call it, for example the mailout''s name. Shown to operators; never sent.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_send_at; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_domain; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_send_at IS 'When the dispatch is due. Null means as soon as possible.';
-
-
---
--- Name: COLUMN dispatch.dispatch_state; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_state IS 'open: still being filled, never sent. ready: sealed and waiting or sending. held: paused by an operator. completed: every delivery has an outcome. cancelled: stopped; deliveries not yet sent never will be.';
+COMMENT ON COLUMN public.mailout.mailout_domain IS 'The sending domain, which decides whose courier credentials carry the mail.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_delivery_count; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_sender_address; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_delivery_count IS 'How many deliveries the dispatch holds, kept here so a listing does not count them.';
-
-
---
--- Name: COLUMN dispatch.dispatch_sealed_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_sealed_at IS 'When the client declared the dispatch complete. Only a sealed dispatch is ever sent.';
+COMMENT ON COLUMN public.mailout.mailout_sender_address IS 'The Sender header, when the mailbox that sends differs from the author in From.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_completed_at; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_variables; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_completed_at IS 'When the last delivery got an outcome and the dispatch stopped needing a worker.';
-
-
---
--- Name: COLUMN dispatch.dispatch_held_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_held_at IS 'When the dispatch was last put on hold. Kept after a release, as a record that it was held.';
+COMMENT ON COLUMN public.mailout.mailout_variables IS 'The app''s own name-value pairs, passed to the courier with every message and quoted back in every delivery event.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_held_by; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_subject; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_held_by IS 'Who put it on hold: the client and key prefix, as handle/prefix.';
-
-
---
--- Name: COLUMN dispatch.dispatch_cancelled_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_cancelled_at IS 'When the dispatch was cancelled. A cancelled dispatch is never sent again.';
+COMMENT ON COLUMN public.mailout.mailout_subject IS 'The subject every delivery uses unless it carries its own. The same holds for html and text.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_cancelled_by; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_send_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_cancelled_by IS 'Who cancelled it: the client and key prefix, as handle/prefix.';
-
-
---
--- Name: COLUMN dispatch.dispatch_swept_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch.dispatch_swept_at IS 'When the bodies and files of this dispatch were removed to save space. Null while it still has them. Statuses, subjects and courier message ids are never removed.';
+COMMENT ON COLUMN public.mailout.mailout_send_at IS 'When the mailout is due. Null means as soon as possible.';
 
 
 --
--- Name: COLUMN dispatch.dispatch_priority; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_state; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch.dispatch_priority IS 'What the X-Priority header of every message in this dispatch says, as the client gave it. Null sends no such header.';
+COMMENT ON COLUMN public.mailout.mailout_state IS 'open: still being filled, never sent. ready: sealed and waiting or sending. held: paused by an operator. completed: every delivery has an outcome. cancelled: stopped; deliveries not yet sent never will be.';
 
 
 --
--- Name: dispatch_attachment; Type: TABLE; Schema: public; Owner: -
+-- Name: COLUMN mailout.mailout_delivery_count; Type: COMMENT; Schema: public; Owner: -
 --
 
-CREATE TABLE public.dispatch_attachment (
-    dispatch_attachment_id uuid DEFAULT gen_random_uuid() NOT NULL,
-    dispatch_id uuid NOT NULL,
-    dispatch_attachment_name character varying(255) NOT NULL,
-    dispatch_attachment_disposition character varying(10) NOT NULL,
-    dispatch_attachment_content_id character varying(200),
-    dispatch_attachment_content_type character varying(255) NOT NULL,
-    dispatch_attachment_size bigint NOT NULL,
-    dispatch_attachment_sha256 bytea NOT NULL,
-    dispatch_attachment_created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_dispatch_attachment_content_id CHECK ((((dispatch_attachment_disposition)::text = 'inline'::text) = (dispatch_attachment_content_id IS NOT NULL))),
-    CONSTRAINT ck_dispatch_attachment_disposition CHECK (((dispatch_attachment_disposition)::text = ANY ((ARRAY['attachment'::character varying, 'inline'::character varying])::text[]))),
-    CONSTRAINT ck_dispatch_attachment_sha256 CHECK ((octet_length(dispatch_attachment_sha256) = 32)),
-    CONSTRAINT ck_dispatch_attachment_size CHECK ((dispatch_attachment_size >= 0))
+COMMENT ON COLUMN public.mailout.mailout_delivery_count IS 'How many deliveries the mailout holds, kept here so a listing does not count them.';
+
+
+--
+-- Name: COLUMN mailout.mailout_sealed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_sealed_at IS 'When the app declared the mailout complete. Only a sealed mailout is ever sent.';
+
+
+--
+-- Name: COLUMN mailout.mailout_completed_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_completed_at IS 'When the last delivery got an outcome and the mailout stopped needing a worker.';
+
+
+--
+-- Name: COLUMN mailout.mailout_held_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_held_at IS 'When the mailout was last put on hold. Kept after a release, as a record that it was held.';
+
+
+--
+-- Name: COLUMN mailout.mailout_held_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_held_by IS 'Who put it on hold: the app and key prefix, as handle/prefix.';
+
+
+--
+-- Name: COLUMN mailout.mailout_cancelled_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_cancelled_at IS 'When the mailout was cancelled. A cancelled mailout is never sent again.';
+
+
+--
+-- Name: COLUMN mailout.mailout_cancelled_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_cancelled_by IS 'Who cancelled it: the app and key prefix, as handle/prefix.';
+
+
+--
+-- Name: COLUMN mailout.mailout_swept_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_swept_at IS 'When the bodies and files of this mailout were removed to save space. Null while it still has them. Statuses, subjects and courier message ids are never removed.';
+
+
+--
+-- Name: COLUMN mailout.mailout_priority; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout.mailout_priority IS 'What the X-Priority header of every message in this mailout says, as the app gave it. Null sends no such header.';
+
+
+--
+-- Name: mailout_attachment; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mailout_attachment (
+    mailout_attachment_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    mailout_id uuid NOT NULL,
+    mailout_attachment_name character varying(255) NOT NULL,
+    mailout_attachment_disposition character varying(10) NOT NULL,
+    mailout_attachment_content_id character varying(200),
+    mailout_attachment_content_type character varying(255) NOT NULL,
+    mailout_attachment_size bigint NOT NULL,
+    mailout_attachment_sha256 bytea NOT NULL,
+    mailout_attachment_created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_mailout_attachment_content_id CHECK ((((mailout_attachment_disposition)::text = 'inline'::text) = (mailout_attachment_content_id IS NOT NULL))),
+    CONSTRAINT ck_mailout_attachment_disposition CHECK (((mailout_attachment_disposition)::text = ANY ((ARRAY['attachment'::character varying, 'inline'::character varying])::text[]))),
+    CONSTRAINT ck_mailout_attachment_sha256 CHECK ((octet_length(mailout_attachment_sha256) = 32)),
+    CONSTRAINT ck_mailout_attachment_size CHECK ((mailout_attachment_size >= 0))
 );
 
 
 --
--- Name: TABLE dispatch_attachment; Type: COMMENT; Schema: public; Owner: -
+-- Name: TABLE mailout_attachment; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.dispatch_attachment IS 'A file sent with every message of a dispatch. The bytes are on disk; this is the description.';
-
-
---
--- Name: COLUMN dispatch_attachment.dispatch_attachment_name; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch_attachment.dispatch_attachment_name IS 'The file name the recipient sees.';
+COMMENT ON TABLE public.mailout_attachment IS 'A file sent with every message of a mailout. The bytes are on disk; this is the description.';
 
 
 --
--- Name: COLUMN dispatch_attachment.dispatch_attachment_disposition; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout_attachment.mailout_attachment_name; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch_attachment.dispatch_attachment_disposition IS 'attachment: a file the recipient can open or save. inline: an image shown inside the html.';
-
-
---
--- Name: COLUMN dispatch_attachment.dispatch_attachment_content_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.dispatch_attachment.dispatch_attachment_content_id IS 'For an inline image, the name the html refers to it by, as in <img src="cid:logo.png">. Null for an attachment.';
+COMMENT ON COLUMN public.mailout_attachment.mailout_attachment_name IS 'The file name the recipient sees.';
 
 
 --
--- Name: COLUMN dispatch_attachment.dispatch_attachment_sha256; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN mailout_attachment.mailout_attachment_disposition; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.dispatch_attachment.dispatch_attachment_sha256 IS 'SHA-256 of the bytes, which is also the name of the file on disk.';
+COMMENT ON COLUMN public.mailout_attachment.mailout_attachment_disposition IS 'attachment: a file the recipient can open or save. inline: an image shown inside the html.';
+
+
+--
+-- Name: COLUMN mailout_attachment.mailout_attachment_content_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout_attachment.mailout_attachment_content_id IS 'For an inline image, the name the html refers to it by, as in <img src="cid:logo.png">. Null for an attachment.';
+
+
+--
+-- Name: COLUMN mailout_attachment.mailout_attachment_sha256; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.mailout_attachment.mailout_attachment_sha256 IS 'SHA-256 of the bytes, which is also the name of the file on disk.';
 
 
 --
@@ -799,35 +799,35 @@ COMMENT ON COLUMN public.setting_override.setting_override_changed_by IS 'Who ch
 
 
 --
--- Name: client pk_client; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: app pk_app; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client
-    ADD CONSTRAINT pk_client PRIMARY KEY (client_id);
-
-
---
--- Name: client_always_deliver pk_client_always_deliver; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.client_always_deliver
-    ADD CONSTRAINT pk_client_always_deliver PRIMARY KEY (client_id, client_always_deliver_tag);
+ALTER TABLE ONLY public.app
+    ADD CONSTRAINT pk_app PRIMARY KEY (app_id);
 
 
 --
--- Name: client_domain pk_client_domain; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: app_always_deliver pk_app_always_deliver; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client_domain
-    ADD CONSTRAINT pk_client_domain PRIMARY KEY (client_id, client_domain_name);
+ALTER TABLE ONLY public.app_always_deliver
+    ADD CONSTRAINT pk_app_always_deliver PRIMARY KEY (app_id, app_always_deliver_tag);
 
 
 --
--- Name: client_key pk_client_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: app_domain pk_app_domain; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client_key
-    ADD CONSTRAINT pk_client_key PRIMARY KEY (client_key_id);
+ALTER TABLE ONLY public.app_domain
+    ADD CONSTRAINT pk_app_domain PRIMARY KEY (app_id, app_domain_name);
+
+
+--
+-- Name: app_key pk_app_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_key
+    ADD CONSTRAINT pk_app_key PRIMARY KEY (app_key_id);
 
 
 --
@@ -847,19 +847,19 @@ ALTER TABLE ONLY public.delivery_event
 
 
 --
--- Name: dispatch pk_dispatch; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: mailout pk_mailout; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.dispatch
-    ADD CONSTRAINT pk_dispatch PRIMARY KEY (dispatch_id);
+ALTER TABLE ONLY public.mailout
+    ADD CONSTRAINT pk_mailout PRIMARY KEY (mailout_id);
 
 
 --
--- Name: dispatch_attachment pk_dispatch_attachment; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: mailout_attachment pk_mailout_attachment; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.dispatch_attachment
-    ADD CONSTRAINT pk_dispatch_attachment PRIMARY KEY (dispatch_attachment_id);
+ALTER TABLE ONLY public.mailout_attachment
+    ADD CONSTRAINT pk_mailout_attachment PRIMARY KEY (mailout_attachment_id);
 
 
 --
@@ -879,19 +879,19 @@ ALTER TABLE ONLY public.setting_override
 
 
 --
--- Name: client ux_client_handle; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: app ux_app_handle; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client
-    ADD CONSTRAINT ux_client_handle UNIQUE (client_handle);
+ALTER TABLE ONLY public.app
+    ADD CONSTRAINT ux_app_handle UNIQUE (app_handle);
 
 
 --
--- Name: client_key ux_client_key_prefix; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: app_key ux_app_key_prefix; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client_key
-    ADD CONSTRAINT ux_client_key_prefix UNIQUE (client_key_prefix);
+ALTER TABLE ONLY public.app_key
+    ADD CONSTRAINT ux_app_key_prefix UNIQUE (app_key_prefix);
 
 
 --
@@ -911,18 +911,18 @@ ALTER TABLE ONLY public.delivery
 
 
 --
--- Name: dispatch_attachment ux_dispatch_attachment_name; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: mailout_attachment ux_mailout_attachment_name; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.dispatch_attachment
-    ADD CONSTRAINT ux_dispatch_attachment_name UNIQUE (dispatch_id, dispatch_attachment_disposition, dispatch_attachment_name);
+ALTER TABLE ONLY public.mailout_attachment
+    ADD CONSTRAINT ux_mailout_attachment_name UNIQUE (mailout_id, mailout_attachment_disposition, mailout_attachment_name);
 
 
 --
--- Name: ix_client_key_client; Type: INDEX; Schema: public; Owner: -
+-- Name: ix_app_key_app; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX ix_client_key_client ON public.client_key USING btree (client_id);
+CREATE INDEX ix_app_key_app ON public.app_key USING btree (app_id);
 
 
 --
@@ -937,13 +937,6 @@ CREATE INDEX ix_delivery_claimed ON public.delivery USING btree (delivery_claime
 --
 
 CREATE INDEX ix_delivery_courier_message ON public.delivery USING btree (delivery_courier_message_id) WHERE (delivery_courier_message_id IS NOT NULL);
-
-
---
--- Name: ix_delivery_dispatch; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_delivery_dispatch ON public.delivery USING btree (dispatch_id, delivery_number);
 
 
 --
@@ -968,63 +961,62 @@ CREATE INDEX ix_delivery_event_unmatched ON public.delivery_event USING btree (d
 
 
 --
--- Name: ix_dispatch_created; Type: INDEX; Schema: public; Owner: -
+-- Name: ix_delivery_mailout; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX ix_dispatch_created ON public.dispatch USING btree (dispatch_created_at DESC, dispatch_id DESC);
-
-
---
--- Name: ix_dispatch_unswept; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_dispatch_unswept ON public.dispatch USING btree (dispatch_completed_at, dispatch_cancelled_at) WHERE ((dispatch_swept_at IS NULL) AND ((dispatch_state)::text = ANY ((ARRAY['completed'::character varying, 'cancelled'::character varying])::text[])));
+CREATE INDEX ix_delivery_mailout ON public.delivery USING btree (mailout_id, delivery_number);
 
 
 --
--- Name: ux_client_always_deliver_tag; Type: INDEX; Schema: public; Owner: -
+-- Name: ix_mailout_created; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX ux_client_always_deliver_tag ON public.client_always_deliver USING btree (client_id, lower((client_always_deliver_tag)::text));
-
-
---
--- Name: ux_dispatch_attachment_content_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX ux_dispatch_attachment_content_id ON public.dispatch_attachment USING btree (dispatch_id, dispatch_attachment_content_id) WHERE (dispatch_attachment_content_id IS NOT NULL);
+CREATE INDEX ix_mailout_created ON public.mailout USING btree (mailout_created_at DESC, mailout_id DESC);
 
 
 --
--- Name: client_always_deliver fk_client_always_deliver_client; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: ix_mailout_unswept; Type: INDEX; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client_always_deliver
-    ADD CONSTRAINT fk_client_always_deliver_client FOREIGN KEY (client_id) REFERENCES public.client(client_id);
-
-
---
--- Name: client_domain fk_client_domain_client; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.client_domain
-    ADD CONSTRAINT fk_client_domain_client FOREIGN KEY (client_id) REFERENCES public.client(client_id);
+CREATE INDEX ix_mailout_unswept ON public.mailout USING btree (mailout_completed_at, mailout_cancelled_at) WHERE ((mailout_swept_at IS NULL) AND ((mailout_state)::text = ANY ((ARRAY['completed'::character varying, 'cancelled'::character varying])::text[])));
 
 
 --
--- Name: client_key fk_client_key_client; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: ux_app_always_deliver_tag; Type: INDEX; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.client_key
-    ADD CONSTRAINT fk_client_key_client FOREIGN KEY (client_id) REFERENCES public.client(client_id);
+CREATE UNIQUE INDEX ux_app_always_deliver_tag ON public.app_always_deliver USING btree (app_id, lower((app_always_deliver_tag)::text));
 
 
 --
--- Name: delivery fk_delivery_dispatch; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: ux_mailout_attachment_content_id; Type: INDEX; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.delivery
-    ADD CONSTRAINT fk_delivery_dispatch FOREIGN KEY (dispatch_id) REFERENCES public.dispatch(dispatch_id);
+CREATE UNIQUE INDEX ux_mailout_attachment_content_id ON public.mailout_attachment USING btree (mailout_id, mailout_attachment_content_id) WHERE (mailout_attachment_content_id IS NOT NULL);
+
+
+--
+-- Name: app_always_deliver fk_app_always_deliver_app; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_always_deliver
+    ADD CONSTRAINT fk_app_always_deliver_app FOREIGN KEY (app_id) REFERENCES public.app(app_id);
+
+
+--
+-- Name: app_domain fk_app_domain_app; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_domain
+    ADD CONSTRAINT fk_app_domain_app FOREIGN KEY (app_id) REFERENCES public.app(app_id);
+
+
+--
+-- Name: app_key fk_app_key_app; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_key
+    ADD CONSTRAINT fk_app_key_app FOREIGN KEY (app_id) REFERENCES public.app(app_id);
 
 
 --
@@ -1036,19 +1028,27 @@ ALTER TABLE ONLY public.delivery_event
 
 
 --
--- Name: dispatch_attachment fk_dispatch_attachment_dispatch; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: delivery fk_delivery_mailout; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.dispatch_attachment
-    ADD CONSTRAINT fk_dispatch_attachment_dispatch FOREIGN KEY (dispatch_id) REFERENCES public.dispatch(dispatch_id);
+ALTER TABLE ONLY public.delivery
+    ADD CONSTRAINT fk_delivery_mailout FOREIGN KEY (mailout_id) REFERENCES public.mailout(mailout_id);
 
 
 --
--- Name: dispatch fk_dispatch_client; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: mailout fk_mailout_app; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.dispatch
-    ADD CONSTRAINT fk_dispatch_client FOREIGN KEY (client_id) REFERENCES public.client(client_id);
+ALTER TABLE ONLY public.mailout
+    ADD CONSTRAINT fk_mailout_app FOREIGN KEY (app_id) REFERENCES public.app(app_id);
+
+
+--
+-- Name: mailout_attachment fk_mailout_attachment_mailout; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mailout_attachment
+    ADD CONSTRAINT fk_mailout_attachment_mailout FOREIGN KEY (mailout_id) REFERENCES public.mailout(mailout_id);
 
 
 --

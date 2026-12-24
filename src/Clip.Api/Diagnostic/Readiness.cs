@@ -65,8 +65,8 @@ public sealed class ReadinessResponse
 /// what the watchdog task on the server asks every few minutes.
 /// </para>
 /// <para>
-/// Anonymous, like health, because the watchdog holds no client key. It says which check
-/// failed and a number, and nothing about any dispatch or recipient.
+/// Anonymous, like health, because the watchdog holds no app key. It says which check
+/// failed and a number, and nothing about any mailout or recipient.
 /// </para>
 /// </remarks>
 [AllowAnonymous]
@@ -105,10 +105,10 @@ public sealed class ReadinessController(
         const string overdueSql = """
             select count(*)::int
             from public.delivery v
-            join public.dispatch d on d.dispatch_id = v.dispatch_id
+            join public.mailout m on m.mailout_id = v.mailout_id
             where v.delivery_status = 'pending'
-              and d.dispatch_state = 'ready'
-              and greatest(v.delivery_next_attempt_at, coalesce(d.dispatch_send_at, v.delivery_next_attempt_at))
+              and m.mailout_state = 'ready'
+              and greatest(v.delivery_next_attempt_at, coalesce(m.mailout_send_at, v.delivery_next_attempt_at))
                   < @overdueSince;
             """;
 

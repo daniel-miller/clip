@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -18,11 +18,11 @@ namespace Clip.Api.Tests;
 /// database, with the test's own clock and courier. Each test is a no-op on a machine without
 /// Postgres.
 /// </summary>
-public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
+public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, IClassFixture<MailoutDatabase>
 {
     private const string Events = "couriers/mailgun/events";
 
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
     private readonly WorkerSettings _settings = new() { BatchSize = 10, Concurrency = 2, ImmediateMax = 0 };
@@ -34,7 +34,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     private readonly HttpClient? _client;
     private readonly HttpClient? _mailgun;
 
-    public CourierEventEndpointTests(ClipApiFactory factory, DispatchDatabase database)
+    public CourierEventEndpointTests(ClipApiFactory factory, MailoutDatabase database)
     {
         _database = database;
         if (database.DataSource is null) return;
@@ -44,7 +44,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
 
         _app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(Signed(database.MailerId)));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(Signed(database.MailerId)));
             services.AddSingleton(database.DataSource);
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton<ICourierSource>(_courier);
@@ -53,9 +53,9 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         }));
 
         _client = _app.CreateClient();
-        _client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        _client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
 
-        // Mailgun carries no client key.
+        // Mailgun carries no app key.
         _mailgun = _app.CreateClient();
     }
 
@@ -69,7 +69,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     public async Task A_delivered_event_moves_the_delivery_from_queued_to_delivered()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("arrives");
+        var (mailout, deliveries) = await Send("arrives");
         var first = deliveries[0];
 
         var answer = await Report(MailgunWebhook.Body("delivered", _clock.Now, first.DeliveryId));
@@ -78,14 +78,14 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         Assert.True(answer.Matched);
         Assert.Equal(DeliveryStatus.Delivered, answer.Settled);
 
-        var after = await Deliveries(dispatch.DispatchId);
+        var after = await Deliveries(mailout.MailoutId);
         Assert.Equal(DeliveryStatus.Delivered, after[0].Status);
         Assert.NotNull(after[0].SettledAt);
         Assert.Null(after[0].Error);
         Assert.Equal(DeliveryStatus.Queued, after[1].Status);
         Assert.Null(after[1].SettledAt);
 
-        var read = await Read(dispatch.DispatchId);
+        var read = await Read(mailout.MailoutId);
         Assert.Equal(new Dictionary<string, int> { ["delivered"] = 1, ["queued"] = 1 }, read.Deliveries);
     }
 
@@ -93,7 +93,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     public async Task A_replayed_event_is_refused_and_changes_nothing()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("replayed");
+        var (mailout, deliveries) = await Send("replayed");
         var body = MailgunWebhook.Body("delivered", _clock.Now, deliveries[0].DeliveryId);
 
         Assert.True((await Report(body)).Recorded);
@@ -109,14 +109,14 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         _clock.Advance(TimeSpan.FromMinutes(16));
         var late = await Post(body);
         Assert.Equal(HttpStatusCode.NotAcceptable, late.StatusCode);
-        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     [Fact]
     public async Task A_permanent_failure_fails_the_delivery_with_the_mail_servers_reason()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("bounces");
+        var (mailout, deliveries) = await Send("bounces");
 
         var answer = await Report(MailgunWebhook.Body(
             "failed", _clock.Now, deliveries[0].DeliveryId, severity: "permanent",
@@ -124,7 +124,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
 
         Assert.Equal(DeliveryStatus.Failed, answer.Settled);
 
-        var after = (await Deliveries(dispatch.DispatchId))[0];
+        var after = (await Deliveries(mailout.MailoutId))[0];
         Assert.Equal(DeliveryStatus.Failed, after.Status);
         Assert.Equal("550 5.1.1 No such user", after.Error);
         Assert.NotNull(after.SentAt);
@@ -135,7 +135,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     public async Task A_temporary_failure_is_kept_and_leaves_the_delivery_queued()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("deferred");
+        var (mailout, deliveries) = await Send("deferred");
 
         var answer = await Report(MailgunWebhook.Body(
             "failed", _clock.Now, deliveries[0].DeliveryId, severity: "temporary"));
@@ -143,18 +143,18 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         Assert.True(answer.Recorded);
         Assert.True(answer.Matched);
         Assert.Null(answer.Settled);
-        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(mailout.MailoutId))[0].Status);
 
         // The courier's final word still settles it afterwards.
         await Report(MailgunWebhook.Body("delivered", _clock.Now, deliveries[0].DeliveryId));
-        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     [Fact]
     public async Task A_settled_delivery_is_not_settled_again()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("settled-once");
+        var (mailout, deliveries) = await Send("settled-once");
 
         await Report(MailgunWebhook.Body(
             "failed", _clock.Now, deliveries[0].DeliveryId, severity: "permanent", reason: "bounce"));
@@ -162,28 +162,28 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
 
         Assert.True(second.Recorded);
         Assert.Null(second.Settled);
-        Assert.Equal(DeliveryStatus.Failed, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Failed, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     [Fact]
     public async Task An_event_about_a_copy_does_not_settle_the_recipients_delivery()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("copied");
+        var (mailout, deliveries) = await Send("copied");
 
         var answer = await Report(MailgunWebhook.Body(
             "delivered", _clock.Now, deliveries[0].DeliveryId, recipient: "manager@example.org"));
 
         Assert.True(answer.Matched);
         Assert.Null(answer.Settled);
-        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     [Fact]
     public async Task An_event_without_clips_variable_is_matched_by_the_message_id()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("by-message-id");
+        var (mailout, deliveries) = await Send("by-message-id");
 
         // Stored as the courier returned it, in angle brackets; reported without them.
         var bare = CourierEvents.Bare(deliveries[0].CourierMessageId);
@@ -193,7 +193,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
 
         Assert.True(answer.Matched);
         Assert.Equal(DeliveryStatus.Delivered, answer.Settled);
-        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     [Fact]
@@ -227,8 +227,8 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     public async Task A_report_that_overtakes_the_worker_settles_the_delivery_and_it_is_not_sent_again()
     {
         if (NoDatabase) return;
-        var dispatch = await Submit("overtaken");
-        var deliveryId = (await Deliveries(dispatch.DispatchId))[0].DeliveryId;
+        var mailout = await Submit("overtaken");
+        var deliveryId = (await Deliveries(mailout.MailoutId))[0].DeliveryId;
 
         // The worker claimed both and stopped before it stored the courier's answer.
         Execute(
@@ -236,8 +236,8 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
             update public.delivery
             set delivery_status = 'sending', delivery_attempt_count = 1,
                 delivery_claimed_at = now(), delivery_claimed_by = 'gone'
-            where dispatch_id = $1
-            """, dispatch.DispatchId);
+            where mailout_id = $1
+            """, mailout.MailoutId);
 
         var answer = await Report(MailgunWebhook.Body(
             "delivered", _clock.Now, deliveryId, messageId: "late@mg.example.org"));
@@ -251,24 +251,24 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         var sent = Assert.Single(_courier.Sent);
         Assert.NotEqual(deliveryId, sent.DeliveryId);
 
-        var after = await Deliveries(dispatch.DispatchId);
+        var after = await Deliveries(mailout.MailoutId);
         Assert.Equal(DeliveryStatus.Delivered, after[0].Status);
         Assert.Equal("<late@mg.example.org>", after[0].CourierMessageId);
-        Assert.Equal(DispatchState.Completed, (await Read(dispatch.DispatchId)).State);
+        Assert.Equal(MailoutState.Completed, (await Read(mailout.MailoutId)).State);
     }
 
     [Fact]
     public async Task A_delivery_never_handed_to_the_courier_is_not_settled()
     {
         if (NoDatabase) return;
-        var dispatch = await Submit("never-sent", sendAt: _clock.Now.AddHours(1));
-        var deliveryId = (await Deliveries(dispatch.DispatchId))[0].DeliveryId;
+        var mailout = await Submit("never-sent", sendAt: _clock.Now.AddHours(1));
+        var deliveryId = (await Deliveries(mailout.MailoutId))[0].DeliveryId;
 
         var answer = await Report(MailgunWebhook.Body("delivered", _clock.Now, deliveryId));
 
         Assert.True(answer.Matched);
         Assert.Null(answer.Settled);
-        Assert.Equal(DeliveryStatus.Pending, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Pending, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     // ── Refusing ─────────────────────────────────────────────────────────────
@@ -277,7 +277,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     public async Task An_unsigned_event_is_refused_and_nothing_is_stored()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("forged");
+        var (mailout, deliveries) = await Send("forged");
         var body = MailgunWebhook.Body(
             "delivered", _clock.Now, deliveries[0].DeliveryId, token: "forged-1", key: "a-guess");
 
@@ -286,14 +286,14 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
         Assert.Equal(0L, Scalar<long>(
             "select count(*) from public.delivery_event where delivery_event_token = 'forged-1'"));
-        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     [Fact]
     public async Task An_event_signed_by_another_mailgun_account_is_refused()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("another account");
+        var (mailout, deliveries) = await Send("another account");
 
         // Even about a delivery Clip is waiting on: a deployment works with one account.
         var response = await Post(MailgunWebhook.Body(
@@ -303,7 +303,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
         Assert.Equal(0L, Scalar<long>(
             "select count(*) from public.delivery_event where delivery_event_token = 'other-account-1'"));
-        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Queued, (await Deliveries(mailout.MailoutId))[0].Status);
 
         // This deployment's own account is still heard.
         var own = await Report(MailgunWebhook.Body("delivered", _clock.Now, deliveries[0].DeliveryId));
@@ -327,7 +327,7 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
     public async Task Sweeping_removes_the_payloads_and_the_events_nothing_matched()
     {
         if (NoDatabase) return;
-        var (dispatch, deliveries) = await Send("swept");
+        var (mailout, deliveries) = await Send("swept");
         await Report(MailgunWebhook.Body("delivered", _clock.Now, deliveries[0].DeliveryId, token: "kept-1"));
         await Report(MailgunWebhook.Body("delivered", _clock.Now, Guid.NewGuid(), token: "stranger-2"));
 
@@ -340,23 +340,23 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
         Assert.Equal(0L, Scalar<long>(
             "select count(*) from public.delivery_event "
             + "where delivery_event_token = 'stranger-2'"));
-        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(dispatch.DispatchId))[0].Status);
+        Assert.Equal(DeliveryStatus.Delivered, (await Deliveries(mailout.MailoutId))[0].Status);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static ClientKeyRecord Signed(Guid clientId)
+    private static AppKeyRecord Signed(Guid appId)
     {
-        var record = TestClients.Mailer();
-        record.ClientId = clientId;
+        var record = TestApps.Mailer();
+        record.AppId = appId;
         return record;
     }
 
-    private async Task<DispatchResponse> Submit(string name, DateTimeOffset? sendAt = null)
+    private async Task<MailoutResponse> Submit(string name, DateTimeOffset? sendAt = null)
     {
         name = "events-" + name;
 
-        var request = DispatchValidatorTests.Valid(name);
+        var request = MailoutValidatorTests.Valid(name);
         request.SendAt = sendAt?.ToString("O");
         request.Recipients =
         [
@@ -364,24 +364,24 @@ public sealed class CourierEventEndpointTests : IClassFixture<ClipApiFactory>, I
             new RecipientRequest { DeliveryId = TestIds.Delivery(name, 2), To = "person2@example.org" }
         ];
 
-        var response = await _client!.PostAsJsonAsync("dispatches", request);
+        var response = await _client!.PostAsJsonAsync("mailouts", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<DispatchResponse>())!;
+        return (await response.Content.ReadFromJsonAsync<MailoutResponse>())!;
     }
 
-    /// <summary>Submits a dispatch of two and has the courier accept both.</summary>
-    private async Task<(DispatchResponse Dispatch, List<DeliveryResponse> Deliveries)> Send(string name)
+    /// <summary>Submits a mailout of two and has the courier accept both.</summary>
+    private async Task<(MailoutResponse Mailout, List<DeliveryResponse> Deliveries)> Send(string name)
     {
-        var dispatch = await Submit(name);
+        var mailout = await Submit(name);
         Assert.Equal(2, await Pump.RunOnceAsync());
-        return (dispatch, await Deliveries(dispatch.DispatchId));
+        return (mailout, await Deliveries(mailout.MailoutId));
     }
 
-    private async Task<DispatchResponse> Read(Guid dispatchId) =>
-        (await _client!.GetFromJsonAsync<DispatchResponse>($"dispatches/{dispatchId}"))!;
+    private async Task<MailoutResponse> Read(Guid mailoutId) =>
+        (await _client!.GetFromJsonAsync<MailoutResponse>($"mailouts/{mailoutId}"))!;
 
-    private async Task<List<DeliveryResponse>> Deliveries(Guid dispatchId) =>
-        (await _client!.GetFromJsonAsync<DeliveryListResponse>($"dispatches/{dispatchId}/deliveries"))!.Items;
+    private async Task<List<DeliveryResponse>> Deliveries(Guid mailoutId) =>
+        (await _client!.GetFromJsonAsync<DeliveryListResponse>($"mailouts/{mailoutId}/deliveries"))!.Items;
 
     private Task<HttpResponseMessage> Post(string body) =>
         _mailgun!.PostAsync(Events, new StringContent(body, Encoding.UTF8, "application/json"));

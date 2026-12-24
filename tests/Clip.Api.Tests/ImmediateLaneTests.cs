@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 
-using Clip.Api.Clients;
+using Clip.Api.Apps;
 using Clip.Api.Delivering;
-using Clip.Api.Dispatches;
 using Clip.Api.Mail;
+using Clip.Api.Mailouts;
 
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -14,18 +14,18 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Clip.Api.Tests;
 
 /// <summary>
-/// The immediate lane: a small dispatch that is due now is sent by the request that submits
+/// The immediate lane: a small mailout that is due now is sent by the request that submits
 /// it. No pump is run in these tests unless a test says so, which is the point - whatever was
 /// sent, the request sent. Each test is a no-op on a machine without Postgres.
 /// </summary>
-public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFixture<DispatchDatabase>
+public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFixture<MailoutDatabase>
 {
     private readonly ClipApiFactory _factory;
-    private readonly DispatchDatabase _database;
+    private readonly MailoutDatabase _database;
     private readonly TestClock _clock = new();
     private readonly FakeCourier _courier = new();
 
-    public ImmediateLaneTests(ClipApiFactory factory, DispatchDatabase database)
+    public ImmediateLaneTests(ClipApiFactory factory, MailoutDatabase database)
     {
         _factory = factory;
         _database = database;
@@ -39,21 +39,21 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
     private bool NoDatabase => _database.DataSource is null;
 
     [Fact]
-    public async Task A_one_recipient_dispatch_answers_with_the_couriers_message_id()
+    public async Task A_one_recipient_mailout_answers_with_the_couriers_message_id()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings());
 
-        var response = await client.PostAsJsonAsync("dispatches", Request("alert", recipients: 1));
+        var response = await client.PostAsJsonAsync("mailouts", Request("alert", recipients: 1));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        var dispatch = await response.Content.ReadFromJsonAsync<DispatchResponse>();
-        Assert.Equal(DispatchState.Completed, dispatch!.State);
-        Assert.Equal(new Dictionary<string, int> { ["queued"] = 1 }, dispatch.Deliveries);
-        Assert.NotNull(dispatch.CompletedAt);
+        var mailout = await response.Content.ReadFromJsonAsync<MailoutResponse>();
+        Assert.Equal(MailoutState.Completed, mailout!.State);
+        Assert.Equal(new Dictionary<string, int> { ["queued"] = 1 }, mailout.Deliveries);
+        Assert.NotNull(mailout.CompletedAt);
 
-        var result = Assert.Single(dispatch.Results!);
+        var result = Assert.Single(mailout.Results!);
         Assert.Equal(TestIds.Delivery("alert", 1), result.DeliveryId);
         Assert.Equal(DeliveryStatus.Queued, result.Status);
         Assert.Equal("fake", result.Courier);
@@ -78,15 +78,15 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
 
         Assert.Equal("High", Assert.Single(_courier.Sent).Priority);
 
-        // The same id without the priority is not the same dispatch.
+        // The same id without the priority is not the same mailout.
         request.Priority = null;
         Assert.Equal(HttpStatusCode.Conflict,
-            (await client.PostAsJsonAsync("dispatches", request)).StatusCode);
+            (await client.PostAsJsonAsync("mailouts", request)).StatusCode);
 
         request.Priority = "High\nBcc: someone@example.org";
-        request.DispatchId = TestIds.Dispatch("urgent-2");
+        request.MailoutId = TestIds.Mailout("urgent-2");
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PostAsJsonAsync("dispatches", request)).StatusCode);
+            (await client.PostAsJsonAsync("mailouts", request)).StatusCode);
     }
 
     [Fact]
@@ -100,24 +100,24 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
                 ? CourierResult.Unavailable("429 Too Many Requests")
                 : CourierResult.Queued($"<{message.DeliveryId:N}@fake>");
 
-        var dispatch = await Submit(client, Request("mixed", recipients: 4));
+        var mailout = await Submit(client, Request("mixed", recipients: 4));
 
         Assert.Equal(
             Enumerable.Range(1, 4).Select(i => TestIds.Delivery("mixed", i)),
-            dispatch.Results!.Select(x => x.DeliveryId));
+            mailout.Results!.Select(x => x.DeliveryId));
         Assert.Equal(
             ["queued", "rejected", "pending", "queued"],
-            dispatch.Results!.Select(x => x.Status));
+            mailout.Results!.Select(x => x.Status));
 
-        Assert.Contains("not a valid address", dispatch.Results![1].Error);
-        Assert.Contains("429", dispatch.Results[2].Error);
+        Assert.Contains("not a valid address", mailout.Results![1].Error);
+        Assert.Contains("429", mailout.Results[2].Error);
 
-        // One delivery is waiting to be tried again, so the dispatch is not finished.
-        Assert.Equal(DispatchState.Ready, dispatch.State);
+        // One delivery is waiting to be tried again, so the mailout is not finished.
+        Assert.Equal(MailoutState.Ready, mailout.State);
     }
 
     [Fact]
-    public async Task A_dispatch_of_100_is_sent_in_the_request_and_one_of_101_is_left_for_the_worker()
+    public async Task A_mailout_of_100_is_sent_in_the_request_and_one_of_101_is_left_for_the_worker()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings());
@@ -129,7 +129,7 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
 
         var large = await Submit(client, Request("hundred-and-one", recipients: 101));
         Assert.Equal(new Dictionary<string, int> { ["pending"] = 101 }, large.Deliveries);
-        Assert.Equal(DispatchState.Ready, large.State);
+        Assert.Equal(MailoutState.Ready, large.State);
         Assert.Null(large.Results);
         Assert.Equal(100, _courier.Sent.Count);
 
@@ -139,17 +139,17 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
     }
 
     [Fact]
-    public async Task A_scheduled_dispatch_waits_however_small_it_is()
+    public async Task A_scheduled_mailout_waits_however_small_it_is()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings());
 
         var request = Request("later", recipients: 1);
         request.SendAt = _clock.Now.AddHours(1).ToString("O");
-        var dispatch = await Submit(client, request);
+        var mailout = await Submit(client, request);
 
-        Assert.Equal(DispatchState.Ready, dispatch.State);
-        Assert.Equal(DeliveryStatus.Pending, Assert.Single(dispatch.Results!).Status);
+        Assert.Equal(MailoutState.Ready, mailout.State);
+        Assert.Equal(DeliveryStatus.Pending, Assert.Single(mailout.Results!).Status);
         Assert.Empty(_courier.Sent);
 
         _clock.Advance(TimeSpan.FromHours(2));
@@ -157,22 +157,22 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
     }
 
     [Fact]
-    public async Task A_dispatch_left_open_is_not_sent_by_its_request()
+    public async Task A_mailout_left_open_is_not_sent_by_its_request()
     {
         if (NoDatabase) return;
         var (_, client) = Host(new WorkerSettings());
 
         var request = Request("still-open", recipients: 1);
         request.Sealed = false;
-        var dispatch = await Submit(client, request);
+        var mailout = await Submit(client, request);
 
-        Assert.Equal(DispatchState.Open, dispatch.State);
-        Assert.Null(dispatch.Results);
+        Assert.Equal(MailoutState.Open, mailout.State);
+        Assert.Null(mailout.Results);
         Assert.Empty(_courier.Sent);
     }
 
     [Fact]
-    public async Task A_small_dispatch_sealed_later_is_sent_by_the_seal()
+    public async Task A_small_mailout_sealed_later_is_sent_by_the_seal()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings());
@@ -182,26 +182,26 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         var open = await Submit(client, request);
 
         var response = await client.PostAsJsonAsync(
-            $"dispatches/{open.DispatchId}/seal", new SealRequest { ExpectedCount = 2 });
+            $"mailouts/{open.MailoutId}/seal", new SealRequest { ExpectedCount = 2 });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var dispatch = await response.Content.ReadFromJsonAsync<DispatchResponse>();
-        Assert.Equal(DispatchState.Completed, dispatch!.State);
-        Assert.Equal(2, dispatch.Results!.Count);
-        Assert.All(dispatch.Results, x => Assert.Equal(DeliveryStatus.Queued, x.Status));
-        Assert.All(dispatch.Results, x => Assert.NotNull(x.CourierMessageId));
+        var mailout = await response.Content.ReadFromJsonAsync<MailoutResponse>();
+        Assert.Equal(MailoutState.Completed, mailout!.State);
+        Assert.Equal(2, mailout.Results!.Count);
+        Assert.All(mailout.Results, x => Assert.Equal(DeliveryStatus.Queued, x.Status));
+        Assert.All(mailout.Results, x => Assert.NotNull(x.CourierMessageId));
 
         Assert.Equal(2, _courier.Sent.Count);
         Assert.Equal(0, await app.Services.GetRequiredService<DeliveryPump>().RunOnceAsync());
 
         // Sealing again is harmless and sends nothing more.
         await client.PostAsJsonAsync(
-            $"dispatches/{open.DispatchId}/seal", new SealRequest { ExpectedCount = 2 });
+            $"mailouts/{open.MailoutId}/seal", new SealRequest { ExpectedCount = 2 });
         Assert.Equal(2, _courier.Sent.Count);
     }
 
     [Fact]
-    public async Task A_scheduled_dispatch_sealed_later_still_waits()
+    public async Task A_scheduled_mailout_sealed_later_still_waits()
     {
         if (NoDatabase) return;
         var (app, client) = Host(new WorkerSettings());
@@ -212,10 +212,10 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         var open = await Submit(client, request);
 
         var response = await client.PostAsJsonAsync(
-            $"dispatches/{open.DispatchId}/seal", new SealRequest { ExpectedCount = 1 });
-        var dispatch = await response.Content.ReadFromJsonAsync<DispatchResponse>();
+            $"mailouts/{open.MailoutId}/seal", new SealRequest { ExpectedCount = 1 });
+        var mailout = await response.Content.ReadFromJsonAsync<MailoutResponse>();
 
-        Assert.Equal(DispatchState.Ready, dispatch!.State);
+        Assert.Equal(MailoutState.Ready, mailout!.State);
         Assert.Empty(_courier.Sent);
 
         _clock.Advance(TimeSpan.FromHours(2));
@@ -229,12 +229,12 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         var (_, client) = Host(new WorkerSettings());
 
         var first = await Submit(client, Request("repeated-alert", recipients: 2));
-        var again = await client.PostAsJsonAsync("dispatches", Request("repeated-alert", recipients: 2));
+        var again = await client.PostAsJsonAsync("mailouts", Request("repeated-alert", recipients: 2));
 
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
 
-        var replay = await again.Content.ReadFromJsonAsync<DispatchResponse>();
-        Assert.Equal(first.DispatchId, replay!.DispatchId);
+        var replay = await again.Content.ReadFromJsonAsync<MailoutResponse>();
+        Assert.Equal(first.MailoutId, replay!.MailoutId);
         Assert.Equal(
             first.Results!.Select(x => x.CourierMessageId),
             replay.Results!.Select(x => x.CourierMessageId));
@@ -247,10 +247,10 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         if (NoDatabase) return;
         var (_, client) = Host(new WorkerSettings());
 
-        var dispatches = await Task.WhenAll(
+        var mailouts = await Task.WhenAll(
             Enumerable.Range(0, 12).Select(i => Submit(client, Request($"burst-{i}", recipients: 3))));
 
-        Assert.All(dispatches, x => Assert.Equal(DispatchState.Completed, x.State));
+        Assert.All(mailouts, x => Assert.Equal(MailoutState.Completed, x.State));
         Assert.Equal(36, _courier.Sent.Count);
         Assert.Equal(36, _courier.Sent.Select(x => x.DeliveryId).Distinct().Count());
     }
@@ -268,17 +268,17 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
             return CourierResult.Queued($"<{message.DeliveryId:N}@fake>");
         };
 
-        var dispatch = await Submit(client, Request("too-slow", recipients: 3));
+        var mailout = await Submit(client, Request("too-slow", recipients: 3));
 
         // Whichever got its turn first was started in time and seen through; the other two
         // were not started.
         Assert.Equal(
             ["pending", "pending", "queued"],
-            dispatch.Results!.Select(x => x.Status).Order());
-        Assert.Equal(DispatchState.Ready, dispatch.State);
+            mailout.Results!.Select(x => x.Status).Order());
+        Assert.Equal(MailoutState.Ready, mailout.State);
         Assert.Single(_courier.Sent);
 
-        // They are due at once, not after a lease, and the worker finishes the dispatch.
+        // They are due at once, not after a lease, and the worker finishes the mailout.
         var pump = app.Services.GetRequiredService<DeliveryPump>();
         Assert.Equal(2, await pump.RunOnceAsync());
         Assert.Equal(3, _courier.Sent.Count);
@@ -290,9 +290,9 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         if (NoDatabase) return;
         var (_, client) = Host(new WorkerSettings { Enabled = false });
 
-        var dispatch = await Submit(client, Request("worker-off", recipients: 1));
+        var mailout = await Submit(client, Request("worker-off", recipients: 1));
 
-        Assert.Equal(DeliveryStatus.Pending, Assert.Single(dispatch.Results!).Status);
+        Assert.Equal(DeliveryStatus.Pending, Assert.Single(mailout.Results!).Status);
         Assert.Empty(_courier.Sent);
     }
 
@@ -323,12 +323,12 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
 
     private (WebApplicationFactory<Program> App, HttpClient Client) Host(WorkerSettings settings)
     {
-        var signedIn = TestClients.Mailer();
-        signedIn.ClientId = _database.MailerId;
+        var signedIn = TestApps.Mailer();
+        signedIn.AppId = _database.MailerId;
 
         var app = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<IClientKeyStore>(new FakeClientKeyStore(signedIn));
+            services.AddSingleton<IAppKeyStore>(new FakeAppKeyStore(signedIn));
             services.AddSingleton(_database.DataSource!);
             services.AddSingleton<TimeProvider>(_clock);
             services.AddSingleton<ICourierSource>(_courier);
@@ -336,13 +336,13 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         }));
 
         var client = app.CreateClient();
-        client.DefaultRequestHeaders.Authorization = TestClients.Bearer();
+        client.DefaultRequestHeaders.Authorization = TestApps.Bearer();
         return (app, client);
     }
 
-    private static DispatchRequest Request(string name, int recipients)
+    private static MailoutRequest Request(string name, int recipients)
     {
-        var request = DispatchValidatorTests.Valid(name);
+        var request = MailoutValidatorTests.Valid(name);
         request.Recipients =
         [
             .. Enumerable.Range(1, recipients).Select(i => new RecipientRequest
@@ -354,10 +354,10 @@ public sealed class ImmediateLaneTests : IClassFixture<ClipApiFactory>, IClassFi
         return request;
     }
 
-    private static async Task<DispatchResponse> Submit(HttpClient client, DispatchRequest request)
+    private static async Task<MailoutResponse> Submit(HttpClient client, MailoutRequest request)
     {
-        var response = await client.PostAsJsonAsync("dispatches", request);
+        var response = await client.PostAsJsonAsync("mailouts", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<DispatchResponse>())!;
+        return (await response.Content.ReadFromJsonAsync<MailoutResponse>())!;
     }
 }
