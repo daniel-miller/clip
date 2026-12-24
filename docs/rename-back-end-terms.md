@@ -1,59 +1,55 @@
-# Rename "client" to "app" and "dispatch" to "mailout" in the back end
+# Finish renaming "client" to "app" and "dispatch" to "mailout"
 
-**Not started.** This is a reminder of work to do as a project of its own.
+The people who run Clip are analysts and managers, and to them a client is a customer. "Dispatch"
+already has a meaning in e-learning: a course shared with another organization's learning system. So
+a program that sends through Clip is an "app", and what it hands over is a "mailout".
 
-The people who run Clip are analysts and managers, and to them a client is a customer. The web app
-has called the programs that send mail "apps" since 2026-12-23, as Bump does. The back end still
-says "client", so one thing has two names, and anyone who reads both has to translate.
+The database, the API, the command line, the web app and the documents have said so since
+2026-12-24. **What is left is for the senders to move, and then for the old names to go.**
 
-The same goes for "dispatch", which the web app has called a "mailout" since 2026-12-23. The two
-renames touch the same API, tables and senders, so do them together.
+## What still answers to the old names
 
-## What still says "client" or "dispatch"
+| Where | Old | New |
+| --- | --- | --- |
+| Addresses for senders | `/dispatches` and everything under it | `/mailouts` |
+| The id in requests and answers there | `dispatchId` | `mailoutId` |
+| Errors there | "dispatch", "client" | "mailout", "app" |
+| `GET /me` | `clientHandle`, `clientName` | `appHandle`, `appName` |
+| Each entry of `Clip:Couriers:AlwaysDeliver` | `Client` | `App` |
+| Saved links to the web app | `/dispatches`, `/clients`, `?client=` | `/mailouts`, `/apps`, `?app=` |
 
-| Where | Examples |
-| --- | --- |
-| Database | The tables `client`, `client_key`, `client_domain` and `client_always_deliver`, their columns and constraints, and `dispatch.client_id`. The tables `dispatch` and `dispatch_attachment`, their columns, and `dispatch_id` wherever it is a foreign key |
-| API routes | `/dispatches`, `/operator/dispatches` and `/operator/clients`, and everything under them |
-| API filters | `?client=` on the operator dispatch and event lists |
-| API answers | `clientHandle` and `clientName`, and `client` in an always-delivered rule. `dispatchId`, `dispatchLabel` and `dispatches` |
-| Error messages to senders | "The client key was refused.", "This client has no dispatch with that id.", "The dispatch is not open." |
-| Command line | `client add`, `client add-key`, `client revoke-key` and `client add-domain` |
-| Configuration | `Client` in each entry of `Clip:Couriers:AlwaysDeliver` |
-| Code | The `Clients` folders and the `Client...` types in `src/Clip.Api` and `src/Clip.Cli`, the `Dispatches` folder and the `Dispatch...` types beside them, and `Client`, `ClientPage`, `Dispatch`, `DispatchPage` and the like in `web/src` |
-| Documents | `README.md` and `docs/deployment.md` |
+The operator API and the command line changed outright: only Clip's own web app calls the first,
+and `client add` is now `app add`.
 
 `Clip:Operators:Broker:ClientSecret` keeps its name. It is the usual term for that secret, and has
-nothing to do with these clients.
+nothing to do with these apps. The request hash also keeps the word `DispatchId` inside it, for
+good: Clip compares a repeat with hashes it stored before the rename.
 
-## What can break
+## Upgrading a server to the first version with the new names
 
-- **Every sender posts to `/dispatches`** and keeps the `dispatchId` it gets back. Answer at both
-  addresses, with both names, until no sender uses the old ones. This is the hardest part.
-- **Senders with pages of their own** that say "dispatch" should change with Clip, or one thing has
-  two names again.
-- **Programs that send through Clip** may read `clientHandle` and `clientName` from `GET /me`.
-  Answer with both names for a while, and drop the old ones once no sender reads them.
-- **Going back a version.** A renamed table stops the previous version. Either accept that going
-  back needs a restored database, or leave views under the old names for one release.
-- **Configuration on each server.** Read `App` and `Client` in an always-delivered rule for one
-  release. A rule missing either half stops the API at startup, so a rename in one step is an
-  outage.
-- **Scripts and runbooks** that call the command line or query the tables by name.
+- **Stop the API before migrating.** The version that is running cannot find the renamed tables. If
+  it were sending at that moment, it could not record the result, and the message could go twice.
+- **Going back** means stopping the API, running
+  `db/reversals/023_rename_client_to_app_and_dispatch_to_mailout.sql`, and then deploying the older
+  version. Nothing is lost either way, so no backup is restored.
+- **No setting has to change first.** `Client` is still read in an always-delivered rule.
+- **Scripts** that call the command line or query the tables by name change with it.
 
-## Why "mailout"
+## Moving a sender
 
-"Dispatch" already has a meaning in e-learning: a course shared with another organization's
-learning system. Anyone who works with both kinds has to ask which one a log line or a ticket
-means. "Mailout" says email without explanation.
+1. Post to `/mailouts` instead of `/dispatches`, and call the id `mailoutId`, in what is sent and in
+   what is read back. Everything else is the same.
+2. Read `appHandle` and `appName` from `GET /me`, if it reads the old ones.
+3. Mail already submitted needs nothing. It is read, held and cancelled at the new address by the
+   same id, and a repeat there is still recognized as a repeat.
 
-"Message" was ruled out because it already means each recipient's copy, "batch" because it means
-the groups that recipients are added in, and "send" because it is also a verb, so "Cancel send" is
-unclear. The weak spot is a single email: a password reset is an odd "mailout".
+A sender with pages of its own that say "dispatch" should change them too, or one thing has two
+names again.
 
 ## Done when
 
-- [ ] Every row in the table above says "app" or "mailout", or has a reason here not to.
-- [ ] Senders have moved to the new names, and the old ones are gone from the API.
-- [ ] The web app no longer translates: its filters, types and file names match the API's.
+- [ ] Every sender uses the new names.
+- [ ] `App` has replaced `Client` in every server's always-delivered rules.
+- [ ] `OldNamesFilter`, the `dispatches` routes, `MailoutRequest.DispatchId`, the old names in
+  `GET /me` and `AlwaysDeliverRule.Client` are deleted, with `OldNamesTests`.
 - [ ] This file is deleted.

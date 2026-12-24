@@ -20,7 +20,7 @@ If you are standing up an environment for the first time, read "Before the first
 | `C:\srv\opt\<owner>\<env>\scripts\clip\` | Server scripts, refreshed by every deploy, plus `db-backup.json`, `age.exe` and `rclone.exe` |
 | `E:\srv\host\<owner>\<env>\logs\clip\` | `serilog-<yyyymmdd>.log`, 31 days kept |
 | `E:\srv\host\<owner>\<env>\logs\clip-watchdog\` | `watchdog-<yyyymmdd>.log`, 31 days kept |
-| `E:\srv\host\<owner>\<env>\attachments\clip\` | Files sent with dispatches |
+| `E:\srv\host\<owner>\<env>\attachments\clip\` | Files sent with mailouts |
 | `E:\srv\host\<owner>\<env>\shredder\clip\` | Mail the shredder kept, newest 500 |
 | `E:\srv\host\<owner>\<env>\backups\clip\` | Database dumps, 10 days kept |
 | `E:\srv\host\<owner>\<env>\pgdata\clip\` | The Postgres tablespace holding `clip_<env>` |
@@ -40,8 +40,8 @@ The IIS site and the web app's pool are `<owner>.<env>.clip`, and the API's pool
 - [ ] **The certificate.** The site's https binding needs a certificate that covers the host
   name. Find it by thumbprint: a wildcard certificate's subject can name a different domain
   from the one it serves.
-- [ ] **The clients can reach it.** Each calling application calls Clip over https. Confirm
-  port 443 is reachable from each client's server before anything depends on it.
+- [ ] **The apps can reach it.** Each calling application calls Clip over https. Confirm
+  port 443 is reachable from each app's server before anything depends on it.
 - [ ] **.NET 10 hosting bundle** is installed.
 - [ ] **`PGPASSWORD`** holds the postgres superuser's password in the session that runs setup.
 - [ ] **The Postgres service account.** Setup grants it the tablespace folder. It assumes
@@ -164,7 +164,7 @@ key in the list. Keep every variable plain while Clip is still changing often (d
 | `Clip:Couriers:Mailgun:Domains` | 🔒 One `{ Domain, ApiKey }` per sending domain, all in one Mailgun account |
 | `Clip:Couriers:Mailgun:WebhookSigningKey` | 🔒 The HTTP webhook signing key of that Mailgun account. Without it every delivery event is refused |
 | `Clip:Couriers:AllowedRecipients` | Addresses and `@domains` mail may really reach. Empty on live |
-| `Clip:Couriers:AlwaysDeliver` | One `{ Client, Tag }` per kind of mail that reaches its recipient past `AllowedRecipients`, one message to a dispatch. These are the defaults; an operator adds and takes away tags on the client's page. Empty on live |
+| `Clip:Couriers:AlwaysDeliver` | One `{ App, Tag }` per kind of mail that reaches its recipient past `AllowedRecipients`, one message to a mailout. These are the defaults; an operator adds and takes away tags on the app's page. Empty on live |
 | `Clip:Operators:SessionSecret` | 🔒 At least 32 characters. Signs the session cookie |
 | `Clip:Operators:Allowed` | Who may look at Clip, as `["someone@acme.example"]`. See "Letting people sign in" |
 | `Clip:Operators:Broker:Company` | The handle, in the broker, of the company whose people sign in |
@@ -173,7 +173,7 @@ key in the list. Keep every variable plain while Clip is still changing often (d
 | `Clip:Operators:Broker:ReturnUrl` | `https://<host>/api/auth/ticket` |
 | `Clip:Operators:Broker:ClientSecret` | 🔒 The secret the broker holds for that audience |
 | `Clip:Health:Volumes` | Drives that must keep `MinFreeGigabytes` (5) free, as `["C:\\"]`. E: is checked through the attachments folder |
-| `Clip:Worker:RetainDays` | Days after a dispatch finishes before its bodies and files are removed. 30 |
+| `Clip:Worker:RetainDays` | Days after a mailout finishes before its bodies and files are removed. 30 |
 
 A missing or malformed value stops the API at startup with a sentence naming the key. That
 shows as a 500.30 from IIS; the sentence is in the Windows Application event log, because the
@@ -184,26 +184,26 @@ log file is not open yet when configuration fails.
 - [ ] **Test.** Set `Active` to `mailgun`, add the domains and their keys, and list the test
   mailboxes in `AllowedRecipients`. Mail to anyone else is shredded and recorded as `shredded`.
   Add an `AlwaysDeliver` rule for each kind of mail a real person asks for on test, such as a
-  password reset, by the client's handle and the tag it sends. An operator can change
-  these later on the client's page without a restart.
+  password reset, by the app's handle and the tag it sends. An operator can change
+  these later on the app's page without a restart.
 - [ ] **Live.** The same, with `AllowedRecipients` left empty.
 - [ ] **Use keys that have never been in git.** A Mailgun key an application once committed is
   in its history for good. Give Clip fresh ones.
-- [ ] **Grant each client its domains** with the CLI (see below). A domain Clip holds a key
-  for is still closed to a client that has not been granted it.
+- [ ] **Grant each app its domains** with the CLI (see below). A domain Clip holds a key
+  for is still closed to an app that has not been granted it.
 - [ ] **Prove it** with `POST /api/couriers/mailgun/test`, which sends one fixed message from
   a domain to an address and records nothing. On test, send it to an address in
   `AllowedRecipients`: any other is shredded, and the answer says `sends: false`.
 - [ ] **Have Mailgun report back.** Set `WebhookSigningKey`, then in Mailgun add
   `https://<host>/api/couriers/mailgun/events` to each sending domain's webhooks for delivered,
   permanent failure and temporary failure. Without this every delivery stays `queued`. The
-  address must be reachable from the internet, and it takes no client key: the signature is
+  address must be reachable from the internet, and it takes no app key: the signature is
   the credential. Test and live each get their own address; an event about the other
   environment's mail is kept for `RetainDays` and matches nothing.
 
 ### One Mailgun account
 
-A deployment of Clip works with one Mailgun account. A dispatch names its sending domain, and the
+A deployment of Clip works with one Mailgun account. A mailout names its sending domain, and the
 domain's entry holds that domain's key. To send through a second account, set up a second
 deployment, with a host name, database and settings of its own. The value of
 `Clip:Couriers:Mailgun:Domains`, for two domains:
@@ -217,17 +217,17 @@ deployment, with a host name, database and settings of its own. The value of
 
 - [ ] **The signing key is that account's.** An event signed by any other account is refused with
   406, which Mailgun does not retry, so point only this account's webhooks at the deployment.
-- [ ] **Grant by client.** Give each client only the domains it sends from, so no client can
+- [ ] **Grant by app.** Give each app only the domains it sends from, so no app can
   send from another's.
 
 ### Letting people sign in
 
 People sign in through one company's identity provider, by way of its SAML broker, and Clip is
 told an address and the company that vouched for it. An address in `Clip:Operators:Allowed` is
-an operator, who sees and may change everything on this deployment, across every client.
+an operator, who sees and may change everything on this deployment, across every app.
 Anyone else who signs in is told they have no access.
 
-There is nothing in between, so clients whose people must not see each other's mail need a
+There is nothing in between, so apps whose people must not see each other's mail need a
 deployment each. A second company needs one too.
 
 - [ ] **List the people.** Set `Clip:Operators:Allowed`. An address taken off the list loses
@@ -243,7 +243,7 @@ deployment each. A second company needs one too.
 
 `Clip:Operators:DevOperator` must stay blank on a server. The API refuses to start otherwise.
 
-### Clients and keys
+### Apps and keys
 
 The CLI is installed with each version, with the environment's settings already in it:
 
@@ -251,14 +251,14 @@ The CLI is installed with each version, with the environment's settings already 
 $root = 'C:\srv\opt\<owner>\test\Clip.Cli'
 $cli = Get-ChildItem $root -Directory |
     Sort-Object CreationTime | Select-Object -Last 1
-& "$cli\Clip.Cli.exe" client add mailer --name "Example Mailer"
-& "$cli\Clip.Cli.exe" client add-domain mailer mg.example.org
-& "$cli\Clip.Cli.exe" client add-key mailer --label "web-01"
+& "$cli\Clip.Cli.exe" app add mailer --name "Example Mailer"
+& "$cli\Clip.Cli.exe" app add-domain mailer mg.example.org
+& "$cli\Clip.Cli.exe" app add-key mailer --label "web-01"
 ```
 
-Keys are easier in the web app: an operator opens a client from the Clients page, where each
+Keys are easier in the web app: an operator opens an app from the Apps page, where each
 key is listed by prefix and label, and issues or revokes one there. The CLI does the same for
-scripts, and is the only way to add a client or grant a domain.
+scripts, and is the only way to add an app or grant a domain.
 
 `add-key` prints the key once. It starts `clip_test_` or `clip_live_`, so a key pasted into
 the wrong environment's configuration is visible as wrong.
@@ -328,10 +328,10 @@ checklist below is per environment: each has its own scripts folder, and so its 
 
 - [ ] `https://<host>/api/diagnostic/health` names the version and the environment.
 - [ ] `https://<host>/api/diagnostic/ready` answers 200 with every check `ok`.
-- [ ] From each client's server, `Invoke-RestMethod https://<host>/api/diagnostic/health`
+- [ ] From each app's server, `Invoke-RestMethod https://<host>/api/diagnostic/health`
   answers.
-- [ ] With a client key, `GET /api/me` lists the client's domains.
-- [ ] **A scheduled dispatch survives a recycle.** Submit a one-recipient dispatch with
+- [ ] With an app key, `GET /api/me` lists the app's domains.
+- [ ] **A scheduled mailout survives a recycle.** Submit a one-recipient mailout with
   `sendAt` ten minutes out, recycle the `<owner>.<env>.clip.api` pool, and confirm it is sent
   at its time and once. This is the check that the pool really is always running: without it
   the API does not come back until something calls it.
