@@ -217,7 +217,7 @@ the environment delivers, and which it shreds.
 
 ```powershell
 cd web
-npm install        # needs FONTAWESOME_NPM_AUTH_TOKEN, which web\.npmrc reads
+npm install        # needs PACKAGES_PAT, which web\.npmrc reads
 npm run dev        # http://localhost:5175, or .\tools\start.ps1 from the repo root
 ```
 

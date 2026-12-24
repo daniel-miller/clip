@@ -81,7 +81,7 @@ On the workstation:
 
 This runs the tests, asks Bump for the next version of `clip`, and writes
 `Clip.Api.<version>.zip`, `Clip.Web.<version>.zip`, `Clip.Cli.<version>.zip` and
-`Clip.Ops.<version>.zip` into `dist\`. It needs `FONTAWESOME_NPM_AUTH_TOKEN` set, for the web
+`Clip.Ops.<version>.zip` into `dist\`. It needs `PACKAGES_PAT` set, for the web
 app. It then uploads the four packages, creates the release, deploys it to `test`, waits for
 the deployment, and asks the API for its version and its readiness. Pass `-Version 0.6.0` to
 name the version yourself; leave out `-Environment` to build and stop.

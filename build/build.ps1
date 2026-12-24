@@ -104,7 +104,7 @@ function Build-Packages {
 
         Write-Host ''
         Write-Host 'Checking the web app...' -ForegroundColor Cyan
-        Invoke-Web -Arguments 'ci' -Failure 'npm ci failed. Is FONTAWESOME_NPM_AUTH_TOKEN set?'
+        Invoke-Web -Arguments 'ci' -Failure 'npm ci failed. Is PACKAGES_PAT set?'
         Invoke-Web -Arguments 'run', 'lint' -Failure 'The web app does not pass lint. Nothing was built.'
         Invoke-Web -Arguments 'test' -Failure 'The web app tests failed. Nothing was built.'
     }
@@ -146,7 +146,7 @@ function Build-Packages {
     Write-Host ''
     Write-Host 'Building Clip.Web...' -ForegroundColor Cyan
     if (-not (Test-Path (Join-Path $webDir 'node_modules'))) {
-        Invoke-Web -Arguments 'ci' -Failure 'npm ci failed. Is FONTAWESOME_NPM_AUTH_TOKEN set?'
+        Invoke-Web -Arguments 'ci' -Failure 'npm ci failed. Is PACKAGES_PAT set?'
     }
 
     $previousAppVersion = $env:APP_VERSION
