@@ -5,7 +5,11 @@ already has a meaning in e-learning: a course shared with another organization's
 a program that sends through Clip is an "app", and what it hands over is a "mailout".
 
 The database, the API, the command line, the web app and the documents have said so since
-2026-12-24. **What is left is for the senders to move, and then for the old names to go.**
+2026-12-24. **What is left is for the last sender to move, and then for the old names to go.**
+
+Three of the four programs known to send through Clip had moved by 2026-12-25, each proven by a real
+message. The fourth still uses the old names. They stay until its production release that uses the
+new ones is live.
 
 ## What still answers to the old names
 
@@ -43,12 +47,15 @@ good: Clip compares a repeat with hashes it stored before the rename.
 3. Mail already submitted needs nothing. It is read, held and cancelled at the new address by the
    same id, and a repeat there is still recognized as a repeat.
 
+4. A sender that has moved needs Clip 0.6.37 or later. To take Clip back to an older version, take
+   the sender back first.
+
 A sender with pages of its own that say "dispatch" should change them too, or one thing has two
-names again.
+names again. One of the three still has such pages.
 
 ## Done when
 
-- [ ] Every sender uses the new names.
+- [ ] Every sender uses the new names. Three of four do.
 - [ ] `App` has replaced `Client` in every server's always-delivered rules.
 - [ ] `OldNamesFilter`, the `dispatches` routes, `MailoutRequest.DispatchId`, the old names in
   `GET /me` and `AlwaysDeliverRule.Client` are deleted, with `OldNamesTests`.
